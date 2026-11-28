@@ -44,10 +44,11 @@
       themeAuto: "Otomatis",
       themeLight: "Terang",
       themeDark: "Gelap",
-      setEffect: "Intensitas Efek Kaca",
-      effOff: "Mati",
-      effSoft: "Lembut",
-      effFull: "Penuh",
+      setGlass: "Efek kaca",
+      setGlassHelp: "Matikan jika layar terasa berat atau teks sulit dibaca.",
+      setGlassSys: "Dimatikan oleh pengaturan sistem",
+      glassOn: "Nyala",
+      glassOff: "Mati",
       btnDownload: "Simpan File",
       btnRetry: "Coba Lagi",
       btnReset: "Mulai Lagi",
@@ -119,10 +120,11 @@
       themeAuto: "Auto",
       themeLight: "Light",
       themeDark: "Dark",
-      setEffect: "Glass Effect Intensity",
-      effOff: "Off",
-      effSoft: "Soft",
-      effFull: "Full",
+      setGlass: "Glass effect",
+      setGlassHelp: "Turn off if scrolling feels heavy or text is hard to read.",
+      setGlassSys: "Disabled by system setting",
+      glassOn: "On",
+      glassOff: "Off",
       btnDownload: "Save File",
       btnRetry: "Try Again",
       btnReset: "Start Over",
@@ -232,10 +234,11 @@
     $("theme-auto-lbl").textContent = c.themeAuto;
     $("theme-light-lbl").textContent = c.themeLight;
     $("theme-dark-lbl").textContent = c.themeDark;
-    $("set-effect-label").textContent = c.setEffect;
-    $("eff-off-lbl").textContent = c.effOff;
-    $("eff-soft-lbl").textContent = c.effSoft;
-    $("eff-full-lbl").textContent = c.effFull;
+    $("set-glass-label").textContent = c.setGlass;
+    $("set-glass-help").textContent = c.setGlassHelp;
+    $("set-glass-sys").textContent = c.setGlassSys;
+    const isGlassOn = document.documentElement.getAttribute("data-glass") !== "off";
+    $("glass-state-lbl").textContent = isGlassOn ? c.glassOn : c.glassOff;
     $("btn-download").textContent = c.btnDownload;
     $("btn-retry").textContent = c.btnRetry;
     $("btn-reset").textContent = c.btnReset;
@@ -259,11 +262,33 @@
     ["auto", "light", "dark"].forEach((t) => $("theme-" + t).setAttribute("aria-checked", String(t === val)));
   }
 
-  function applyEffect(eff) {
-    const val = ["off", "soft", "full"].includes(eff) ? eff : "soft";
-    document.documentElement.setAttribute("data-effect", val);
-    safePrefSet("unduhin_effect", val);
-    ["off", "soft", "full"].forEach((e) => $("eff-" + e).setAttribute("aria-checked", String(e === val)));
+  function applyGlass(rawVal, systemReduced) {
+    const safeVal = systemReduced ? "off" : window.UnduhinStatus.normalizeGlassPref(rawVal);
+    document.documentElement.setAttribute("data-glass", safeVal);
+    const btn = $("btn-glass-switch");
+    btn.setAttribute("aria-checked", String(safeVal === "on"));
+    btn.disabled = Boolean(systemReduced);
+    $("set-glass-sys").classList.toggle("hidden", !systemReduced);
+    $("glass-state-lbl").textContent = safeVal === "on" ? COPY[lang].glassOn : COPY[lang].glassOff;
+    if (!systemReduced) safePrefSet("unduhin_glass", safeVal);
+  }
+
+  function initGlassPref() {
+    try {
+      const legacy = localStorage.getItem("unduhin_effect");
+      if (legacy !== null) {
+        const migrated = window.UnduhinStatus.migrateLegacyEffect(legacy);
+        if (migrated !== null && !localStorage.getItem("unduhin_glass")) {
+          safePrefSet("unduhin_glass", migrated);
+        }
+        localStorage.removeItem("unduhin_effect");
+      }
+    } catch (_e) {}
+    const sysReduced = Boolean(
+      window.matchMedia && window.matchMedia("(prefers-reduced-transparency: reduce)").matches
+    );
+    const stored = safePrefGet("unduhin_glass", "on");
+    applyGlass(stored === "off" ? "off" : "on", sysReduced);
   }
 
   function navigate(route) {
@@ -587,12 +612,16 @@
   document.addEventListener("DOMContentLoaded", () => {
     setLang(safePrefGet("unduhin_lang", "id"));
     applyTheme(safePrefGet("unduhin_theme", "auto"));
-    applyEffect(safePrefGet("unduhin_effect", "soft"));
+    initGlassPref();
 
     $("btn-lang-id").addEventListener("click", () => setLang("id"));
     $("btn-lang-en").addEventListener("click", () => setLang("en"));
     ["auto", "light", "dark"].forEach((t) => $("theme-" + t).addEventListener("click", () => applyTheme(t)));
-    ["off", "soft", "full"].forEach((e) => $("eff-" + e).addEventListener("click", () => applyEffect(e)));
+    $("btn-glass-switch").addEventListener("click", () => {
+      if ($("btn-glass-switch").disabled) return;
+      const next = document.documentElement.getAttribute("data-glass") === "off" ? "on" : "off";
+      applyGlass(next, false);
+    });
 
     window.addEventListener("hashchange", () => {
       if (authenticated) navigate(window.location.hash.replace(/^#\/?/, ""));

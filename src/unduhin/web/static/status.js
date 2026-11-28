@@ -53,7 +53,23 @@
     return nowMs - lastChangeMs >= hold;
   }
 
-  const api = { reduceStatus, nextPollDelayMs, canSwitchDisplay };
+  function normalizeGlassPref(raw) {
+    return raw === "off" ? "off" : "on";
+  }
+
+  function migrateLegacyEffect(legacy) {
+    if (legacy === "mati" || legacy === "off") return "off";
+    if (legacy === "lembut" || legacy === "soft" || legacy === "penuh" || legacy === "full") return "on";
+    return null;
+  }
+
+  const api = {
+    reduceStatus,
+    nextPollDelayMs,
+    canSwitchDisplay,
+    normalizeGlassPref,
+    migrateLegacyEffect,
+  };
   if (typeof module !== "undefined" && module.exports) {
     module.exports = api;
   }

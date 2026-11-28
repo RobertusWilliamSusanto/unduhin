@@ -30,10 +30,7 @@
   1. **Dasar solid + Mesh CSS murni** (2–3 `radial-gradient` lembut bernuansa aksen).
   2. **Kartu Raised** (nyaris solid, bayangan berlapis halus, tanpa blur).
   3. **Kaca (*Lite Glass*)** (`backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat))`, border sorotan `1px`, *highlight* inset atas) **HANYA** pada: (a) Header sticky, (b) Panel/Bottom-sheet status job, (c) Dialog konfirmasi.
-- **Intensitas Efek:**
-  - **Penuh (`full`):** `--glass-blur: 20px; --glass-sat: 160%; --glass-alpha: 0.78;`
-  - **Lembut (`soft`, default):** `--glass-blur: 16px; --glass-sat: 140%; --glass-alpha: 0.86;`
-  - **Mati (`off`):** `--glass-blur: 0px; --glass-sat: 100%; --glass-alpha: 1;`
+- **Efek Kaca (`[REVISI-R2b]`):** Saklar biner `Efek kaca` (`data-glass="on|off"`, satu set parameter: `--glass-blur: 18px; --glass-sat: 155%; --glass-alpha: 0.78;`). Seluruh `backdrop-filter` hanya aktif di bawah `:root[data-glass="on"] .glass-surface`; jika `off` atau `prefers-reduced-transparency: reduce`, permukaan menjadi solid (`--surface-raised`) dan saklar dinonaktifkan dengan keterangan *"Dimatikan oleh pengaturan sistem"*.
 - **Gerak:** `150–220ms`, hanya `transform` & `opacity` (tekan tombol `scale(0.98)`), mati total pada `@media (prefers-reduced-motion: reduce)`.
 
 ---
@@ -80,5 +77,5 @@ Mobile (390px)                               Desktop (560-720px terpusat)
 | **UX-07** | Job sheet (bottom sheet di mobile) + stepper 4 tahap + `tabular-nums` + TTL countdown + Mulai lagi | Direncanakan (U3) |
 | **UX-08** | Toast / pengumuman status via `aria-live="polite"` | Direncanakan (U2) |
 | **UX-09** | Layar sesi: auto-login `#t=` / `#token=` + tombol Tempel/Tampilkan + countdown lockout + dialog konfirmasi Akhiri Sesi | Direncanakan (U3) |
-| **UX-10** | Mode Terang/Gelap/Otomatis + Intensitas Efek (Mati/Lembut/Penuh) di `localStorage` | Direncanakan (U3) |
+| **UX-10** | Mode Terang/Gelap/Otomatis + saklar biner `Efek kaca` (`on`/`off`) di `localStorage` | Selesai (`REVISI-R2b`) |
 | **UX-11** | Catatan legal selalu terlihat, kontras WCAG 2.2 AA (`>= 4.5:1`) | Direncanakan (U2) |

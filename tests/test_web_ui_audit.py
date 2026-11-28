@@ -115,8 +115,30 @@ def test_au1_forbidden_patterns_absent_in_static_assets() -> None:
     assert "sessionStorage" not in js
     assert js.count("localStorage.setItem") == 1
     pref_writes = re.findall(r'safePrefSet\("([^"]+)",', js)
-    allowed_keys = {"unduhin_lang", "unduhin_theme", "unduhin_effect"}
+    allowed_keys = {"unduhin_lang", "unduhin_theme", "unduhin_glass"}
     assert set(pref_writes) == allowed_keys
+
+
+def test_r2b_binary_glass_switch_and_no_legacy_effect_tokens() -> None:
+    css = (STATIC_DIR / "style.css").read_text(encoding="utf-8")
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    js = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+
+    # Every backdrop-filter must be scoped under @supports + :root[data-glass="on"] .glass-surface
+    bf_lines = [line.strip() for line in css.splitlines() if "backdrop-filter" in line]
+    assert len(bf_lines) == 3
+    assert bf_lines[0].startswith("@supports")
+    assert bf_lines[1].startswith("-webkit-backdrop-filter:")
+    assert bf_lines[2].startswith("backdrop-filter:")
+    assert ':root[data-glass="on"] .glass-surface' in css
+
+    assert 'role="switch"' in html
+    assert 'data-glass="on"' in html
+
+    for legacy in ("data-effect", "eff-off", "eff-soft", "eff-full", "lembut", ">penuh<", '"penuh"'):
+        assert legacy not in css.lower(), f"legacy {legacy} in style.css"
+        assert legacy not in html.lower(), f"legacy {legacy} in index.html"
+        assert legacy not in js.lower(), f"legacy {legacy} in app.js"
 
 
 def test_au2_csp_and_policy_regression(tmp_path: Path) -> None:

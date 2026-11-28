@@ -78,11 +78,11 @@
         ["auto", "light", "dark"].forEach((x) => $("dtheme-" + x).setAttribute("aria-checked", String(x === t)));
       });
     });
-    ["off", "soft", "full"].forEach((ef) => {
-      $("deff-" + ef).addEventListener("click", () => {
-        document.documentElement.setAttribute("data-effect", ef);
-        ["off", "soft", "full"].forEach((x) => $("deff-" + x).setAttribute("aria-checked", String(x === ef)));
-      });
+    $("btn-demo-glass").addEventListener("click", () => {
+      const next = document.documentElement.getAttribute("data-glass") === "off" ? "on" : "off";
+      document.documentElement.setAttribute("data-glass", next);
+      $("btn-demo-glass").setAttribute("aria-checked", String(next === "on"));
+      $("demo-glass-lbl").textContent = next === "on" ? "Efek kaca: Nyala" : "Efek kaca: Mati";
     });
   });
 })();

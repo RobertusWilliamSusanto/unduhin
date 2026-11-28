@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="id" data-theme="auto" data-effect="soft">
+<html lang="id" data-theme="auto" data-glass="on">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -237,22 +237,16 @@
               </div>
             </div>
 
-            <div>
-              <span id="set-effect-label" class="field-label">Intensitas Efek Kaca</span>
-              <div class="seg-group" role="radiogroup" aria-labelledby="set-effect-label">
-                <button type="button" id="eff-off" class="seg-btn" role="radio" aria-checked="false" data-eff-val="off">
-                  <svg class="ic seg-check" aria-hidden="true"><use href="#ic-check"/></svg>
-                  <span id="eff-off-lbl">Mati</span>
-                </button>
-                <button type="button" id="eff-soft" class="seg-btn" role="radio" aria-checked="true" data-eff-val="soft">
-                  <svg class="ic seg-check" aria-hidden="true"><use href="#ic-check"/></svg>
-                  <span id="eff-soft-lbl">Lembut</span>
-                </button>
-                <button type="button" id="eff-full" class="seg-btn" role="radio" aria-checked="false" data-eff-val="full">
-                  <svg class="ic seg-check" aria-hidden="true"><use href="#ic-check"/></svg>
-                  <span id="eff-full-lbl">Penuh</span>
-                </button>
+            <div class="switch-row">
+              <div class="switch-copy">
+                <span id="set-glass-label" class="field-label">Efek kaca</span>
+                <p id="set-glass-help" class="muted">Matikan jika layar terasa berat atau teks sulit dibaca.</p>
+                <p id="set-glass-sys" class="muted hidden">Dimatikan oleh pengaturan sistem</p>
               </div>
+              <button type="button" id="btn-glass-switch" class="switch-btn" role="switch" aria-checked="true" aria-labelledby="set-glass-label">
+                <span class="switch-track" aria-hidden="true"><span class="switch-thumb"></span></span>
+                <span id="glass-state-lbl" class="switch-text">Nyala</span>
+              </button>
             </div>
           </div>
         </section>

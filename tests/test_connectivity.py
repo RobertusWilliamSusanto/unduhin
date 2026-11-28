@@ -117,6 +117,13 @@ def test_js_status_reducer_with_node_if_available() -> None:
         "assert.strictEqual(s.nextPollDelayMs(10),15000);"
         "assert.strictEqual(s.canSwitchDisplay(1000,2600,1500),true);"
         "assert.strictEqual(s.canSwitchDisplay(1000,2000,1500),false);"
+        "assert.strictEqual(s.normalizeGlassPref('off'),'off');"
+        "assert.strictEqual(s.normalizeGlassPref('on'),'on');"
+        "assert.strictEqual(s.normalizeGlassPref('<script>'),'on');"
+        "assert.strictEqual(s.migrateLegacyEffect('lembut'),'on');"
+        "assert.strictEqual(s.migrateLegacyEffect('penuh'),'on');"
+        "assert.strictEqual(s.migrateLegacyEffect('mati'),'off');"
+        "assert.strictEqual(s.migrateLegacyEffect('invalid'),null);"
     )
     proc = subprocess.run(  # noqa: S603  # justified: constant test script with shell=False
         [node, "-e", script],

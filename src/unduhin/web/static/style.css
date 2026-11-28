@@ -22,9 +22,9 @@
   --shadow-raised: 0 2px 6px rgba(15, 30, 26, 0.06), 0 14px 32px rgba(15, 30, 26, 0.09);
   --shadow-glass: 0 8px 32px rgba(15, 30, 26, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.72);
   --cta-glow: 0 4px 16px rgba(15, 107, 92, 0.28);
-  --glass-blur: 16px;
-  --glass-sat: 145%;
-  --glass-alpha: 0.88;
+  --glass-blur: 18px;
+  --glass-sat: 155%;
+  --glass-alpha: 0.78;
   --glass-bg: rgba(255, 255, 255, var(--glass-alpha));
   --glass-border: rgba(255, 255, 255, 0.6);
   --radius-md: 16px;
@@ -99,18 +99,11 @@
   --glass-border: rgba(255, 255, 255, 0.16);
 }
 
-:root[data-effect="full"] { --glass-blur: 22px; --glass-sat: 165%; --glass-alpha: 0.78; }
-:root[data-effect="soft"] { --glass-blur: 16px; --glass-sat: 145%; --glass-alpha: 0.88; }
-:root[data-effect="off"]  { --glass-blur: 0px;  --glass-sat: 100%; --glass-alpha: 1; }
-
-@media (prefers-reduced-transparency: reduce) {
-  :root { --glass-blur: 0px; --glass-sat: 100%; --glass-alpha: 1; }
-}
 @media (prefers-reduced-motion: reduce) {
   :root { --dur: 0ms; }
 }
 @media (prefers-contrast: high) {
-  :root { --glass-blur: 0px; --glass-alpha: 1; --border: var(--border-strong); }
+  :root { --glass-alpha: 1; --border: var(--border-strong); }
 }
 
 * { box-sizing: border-box; }
@@ -138,16 +131,28 @@ body {
 .hidden { display: none !important; }
 
 .glass-surface {
-  background: var(--glass-bg);
-  border: 1px solid var(--glass-border);
-  box-shadow: var(--shadow-glass);
-  -webkit-backdrop-filter: blur(16px) saturate(145%);
-  backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  box-shadow: var(--shadow-raised);
 }
-:root[data-effect="off"] .glass-surface { -webkit-backdrop-filter: none; backdrop-filter: none; }
-@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  .glass-surface { background: var(--surface-raised); }
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root[data-glass="on"] .glass-surface {
+    background: var(--glass-bg);
+    border: 1px solid var(--glass-border);
+    box-shadow: var(--shadow-glass);
+    -webkit-backdrop-filter: blur(18px) saturate(155%);
+    backdrop-filter: blur(var(--glass-blur)) saturate(var(--glass-sat));
+  }
 }
+
+.switch-row { display: flex; justify-content: space-between; align-items: center; gap: var(--sp-4); padding-top: var(--sp-2); }
+.switch-copy { display: flex; flex-direction: column; gap: 2px; }
+.switch-btn { background: var(--seg-bg); color: var(--text); border: 1px solid var(--border-strong); border-radius: var(--radius-pill); padding: 6px 12px; }
+.switch-track { width: 36px; height: 20px; border-radius: var(--radius-pill); background: var(--border-strong); position: relative; transition: background var(--dur) ease; }
+.switch-thumb { position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #FFFFFF; transition: transform var(--dur) ease; }
+.switch-btn[aria-checked="true"] .switch-track { background: var(--accent); }
+.switch-btn[aria-checked="true"] .switch-thumb { transform: translateX(16px); }
+.switch-btn:disabled { opacity: 0.55; cursor: not-allowed; }
 
 .app-shell {
   display: flex;
