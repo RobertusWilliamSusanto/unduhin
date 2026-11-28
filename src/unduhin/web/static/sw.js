@@ -1,11 +1,12 @@
 /* unduhin Service Worker: versioned static assets ONLY, never caches /api/*, with kill-switch */
 "use strict";
 
-const CACHE_VERSION = "unduhin-static-v2";
+const CACHE_VERSION = "unduhin-static-v3";
 const KILL_SWITCH = false;
 const STATIC_ASSETS = [
   "/",
   "/static/style.css",
+  "/static/status.js",
   "/static/app.js",
   "/static/icon.svg",
   "/manifest.json",

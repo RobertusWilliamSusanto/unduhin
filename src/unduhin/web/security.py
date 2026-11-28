@@ -164,6 +164,8 @@ class SessionManager:
         self._locked_until: float = 0.0
         self._global_job_times: list[float] = []
         self._session_job_times: dict[str, list[float]] = {}
+        self._global_status_times: list[float] = []
+        self._session_status_times: dict[str, list[float]] = {}
 
     def authenticate(self, candidate_token: str) -> str:
         """Verify launch token with constant-time compare and issue a new session ID."""
@@ -248,6 +250,27 @@ class SessionManager:
             self._global_job_times.append(now)
             sess_times.append(now)
             self._session_job_times[session_id] = sess_times
+
+    def check_status_rate_limit(self, session_id: str, *, max_per_min: int = 30) -> None:
+        """Enforce per-session and global rate limit on ``GET /api/status``."""
+        now = time.monotonic()
+        cutoff = now - 60.0
+        with self._lock:
+            self._global_status_times = [t for t in self._global_status_times if t >= cutoff]
+            sess_times = [
+                t for t in self._session_status_times.get(session_id, []) if t >= cutoff
+            ]
+            if (
+                len(self._global_status_times) >= max_per_min
+                or len(sess_times) >= max_per_min
+            ):
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail={"code": "RATE_LIMITED"},
+                )
+            self._global_status_times.append(now)
+            sess_times.append(now)
+            self._session_status_times[session_id] = sess_times
 
     def logout(self, session_id: str) -> None:
         """Invalidate a single session."""

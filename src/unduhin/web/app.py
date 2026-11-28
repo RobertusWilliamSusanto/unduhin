@@ -28,6 +28,7 @@ from unduhin.config import MediaMode
 from unduhin.doctor import find_deno, find_ffmpeg
 from unduhin.errors import ValidationError
 from unduhin.validators import cleanup_path_with_retry, create_staging_dir, sanitize_filename
+from unduhin.web.connectivity import ConnectivityMonitor
 from unduhin.web.convert import (
     FfmpegRunner,
     detect_demuxer_from_magic_bytes,
@@ -48,6 +49,7 @@ _STATIC_DIR = Path(__file__).resolve().parent / "static"
 _ALLOWED_STATIC_FILES: dict[str, str] = {
     "style.css": "text/css; charset=utf-8",
     "app.js": "application/javascript; charset=utf-8",
+    "status.js": "application/javascript; charset=utf-8",
     "icon.svg": "image/svg+xml",
 }
 
@@ -78,6 +80,7 @@ def create_app(
     resolve_dns: bool = True,
     internet_check: Callable[[], bool] | None = None,
     ffmpeg_runner: FfmpegRunner | None = None,
+    connectivity_monitor: ConnectivityMonitor | None = None,
 ) -> FastAPI:
     """Create the hardened FastAPI Web Edition application."""
     cfg = config or WebSecurityConfig()
@@ -91,6 +94,9 @@ def create_app(
     )
     jobs.startup_sweep()
     net_check = internet_check or _default_internet_check
+    monitor = connectivity_monitor or ConnectivityMonitor(
+        probe=internet_check if internet_check is not None else None
+    )
 
     app = FastAPI(
         title="unduhin",
@@ -158,6 +164,21 @@ def create_app(
         }
         code = status.HTTP_200_OK if ffmpeg_ok else status.HTTP_503_SERVICE_UNAVAILABLE
         return JSONResponse(payload, status_code=code)
+
+    @app.get("/api/status")
+    def get_realtime_status(
+        session_id: str = Depends(_require_session),
+    ) -> JSONResponse:
+        sessions.check_status_rate_limit(session_id)
+        monitor.record_client_activity()
+        snap = monitor.get_status()
+        payload = {
+            "engine": "ok",
+            "internet": snap.internet,
+            "checked_at": snap.checked_at,
+            "ffmpeg": find_ffmpeg() is not None,
+        }
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
     @app.post("/api/auth/session")
     def create_session(
