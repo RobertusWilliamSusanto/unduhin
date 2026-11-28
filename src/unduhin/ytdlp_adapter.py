@@ -130,6 +130,7 @@ def build_ydl_opts(
     verbose: bool = False,
     deno_path: str | None = None,
     ffmpeg_path: str | None = None,
+    allowed_extractors: tuple[str, ...] | None = None,
 ) -> dict[str, Any]:
     """Construct verified ``yt_dlp.YoutubeDL`` options.
 
@@ -160,6 +161,9 @@ def build_ydl_opts(
         "extractor_retries": 0,
         "socket_timeout": 30,
     }
+
+    if allowed_extractors is not None:
+        opts["allowed_extractors"] = list(allowed_extractors)
 
     if ffmpeg_path and download:
         opts["ffmpeg_location"] = ffmpeg_path
@@ -297,6 +301,7 @@ def normalize_info_dict(raw: dict[str, Any], *, fallback_url: str = "") -> Media
         ),
         entries=tuple(entries),
         formats=_parse_formats(raw.get("formats")),
+        extractor_key=str(raw["extractor_key"]) if raw.get("extractor_key") else None,
     )
 
 

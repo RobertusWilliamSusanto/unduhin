@@ -4,15 +4,18 @@ from __future__ import annotations
 
 import ctypes
 import errno
+import ipaddress
 import os
 import re
 import shutil
+import socket
 import sys
 import time
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 from urllib.parse import urlsplit
 
 from unduhin.config import (
@@ -21,6 +24,7 @@ from unduhin.config import (
     MAX_BATCH_FILE_BYTES,
     MAX_BATCH_URLS,
     MAX_FINAL_PATH_LENGTH,
+    MAX_UI_URL_LENGTH,
     MIN_FILENAME_ROOM,
     MIN_FREE_DISK_BYTES,
     MISSING_TEMPLATE_FIELD_PLACEHOLDER,
@@ -28,6 +32,9 @@ from unduhin.config import (
     STAGING_CLEANUP_RETRY_DELAYS,
     STAGING_DIR_PREFIX,
     STALE_STAGING_AGE_SECONDS,
+    WEB_ALLOWED_YOUTUBE_HOSTS,
+    WEB_MAX_DURATION_SECONDS,
+    WEB_MAX_FILESIZE_BYTES,
     ConflictPolicy,
     MediaInfo,
     MediaMode,
@@ -95,6 +102,116 @@ def validate_url(raw_url: str) -> str:
     if not cleaned.startswith(f"{scheme}://"):
         return f"{scheme}://{cleaned[len(scheme) + 3:]}"
     return cleaned
+
+
+DnsResolver = Callable[[str, int], list[tuple[Any, ...]]]
+
+
+def _default_dns_resolver(host: str, port: int) -> list[tuple[Any, ...]]:
+    return socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+
+
+def assert_public_dns_resolution(
+    host: str,
+    port: int,
+    *,
+    resolver: DnsResolver | None = None,
+) -> None:
+    """Resolve ``host`` and reject any non-global IP (loopback, private, CGNAT, link-local, etc.)."""
+    resolve_fn = resolver or _default_dns_resolver
+    try:
+        addr_infos = resolve_fn(host, port)
+    except OSError as exc:
+        raise ValidationError("error.invalid_url", url=host) from exc
+
+    if not addr_infos:
+        raise ValidationError("error.invalid_url", url=host)
+
+    for entry in addr_infos:
+        sockaddr = entry[4]
+        raw_ip = str(sockaddr[0]).split("%", 1)[0]
+        try:
+            ip = ipaddress.ip_address(raw_ip)
+        except ValueError as exc:
+            raise ValidationError("error.invalid_url", url=host) from exc
+
+        mapped = getattr(ip, "ipv4_mapped", None)
+        if mapped is not None:
+            ip = mapped
+        if not ip.is_global:
+            raise ValidationError("error.invalid_url", url=host)
+
+
+def validate_youtube_url_strict(
+    raw_url: str,
+    *,
+    resolve_dns: bool = True,
+    resolver: DnsResolver | None = None,
+) -> str:
+    """Strictly validate a Web Edition URL (HTTPS only, YouTube host allowlist, global DNS IP)."""
+    if not isinstance(raw_url, str):
+        raise ValidationError("error.invalid_url", url=str(raw_url))
+
+    cleaned = raw_url.strip()
+    if not cleaned or len(cleaned) > MAX_UI_URL_LENGTH:
+        raise ValidationError("error.invalid_url", url=cleaned[:128])
+
+    if any(ch.isspace() or ord(ch) < 32 or ord(ch) == 127 for ch in cleaned):
+        raise ValidationError("error.invalid_url", url=cleaned)
+
+    try:
+        parsed = urlsplit(cleaned)
+    except ValueError as exc:
+        raise ValidationError("error.invalid_url", url=cleaned) from exc
+
+    if parsed.scheme.lower() != "https":
+        raise ValidationError("error.invalid_url", url=cleaned)
+
+    if not parsed.netloc or "\\" in parsed.netloc or parsed.username or parsed.password:
+        raise ValidationError("error.invalid_url", url=cleaned)
+
+    try:
+        hostname = parsed.hostname
+        port = parsed.port
+    except ValueError as exc:
+        raise ValidationError("error.invalid_url", url=cleaned) from exc
+
+    if not hostname:
+        raise ValidationError("error.invalid_url", url=cleaned)
+
+    normalized_host = hostname.lower().rstrip(".")
+    if normalized_host not in WEB_ALLOWED_YOUTUBE_HOSTS:
+        raise ValidationError("error.invalid_url", url=cleaned)
+
+    if resolve_dns:
+        assert_public_dns_resolution(normalized_host, port or 443, resolver=resolver)
+
+    if not cleaned.startswith("https://"):
+        return f"https://{cleaned[len('https://'):]}"
+    return cleaned
+
+
+def validate_post_extract_youtube(
+    info: MediaInfo,
+    *,
+    max_duration_seconds: int = WEB_MAX_DURATION_SECONDS,
+    max_filesize_bytes: int = WEB_MAX_FILESIZE_BYTES,
+) -> None:
+    """Enforce post-extract YouTube extractor identity, webpage host, duration, and size bounds."""
+    if info.extractor_key != "Youtube":
+        raise ValidationError("error.invalid_url", url=info.url)
+
+    if info.webpage_url:
+        parsed = urlsplit(info.webpage_url)
+        host = (parsed.hostname or "").lower().rstrip(".")
+        if parsed.scheme.lower() != "https" or host not in WEB_ALLOWED_YOUTUBE_HOSTS:
+            raise ValidationError("error.invalid_url", url=info.webpage_url)
+
+    if info.duration_seconds is not None and info.duration_seconds > max_duration_seconds:
+        raise ValidationError("error.invalid_url", url=info.url)
+
+    if info.filesize_approx is not None and info.filesize_approx > max_filesize_bytes:
+        raise ValidationError("error.invalid_url", url=info.url)
 
 
 def sanitize_filename(
