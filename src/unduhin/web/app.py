@@ -1,0 +1,255 @@
+"""FastAPI application factory and uvicorn runner for unduhin Web Edition."""
+
+from __future__ import annotations
+
+import tempfile
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Literal
+
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from pydantic import BaseModel, Field
+from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from unduhin.config import MediaMode
+from unduhin.doctor import find_deno, find_ffmpeg
+from unduhin.errors import ValidationError
+from unduhin.validators import sanitize_filename
+from unduhin.web.jobs import JobManager, JobStatus
+from unduhin.web.security import (
+    SESSION_COOKIE_NAME,
+    SecurityHeadersMiddleware,
+    SessionManager,
+    WebSecurityConfig,
+    is_https_request,
+    verify_csrf,
+)
+from unduhin.ytdlp_adapter import MediaAdapter
+
+
+class AuthSessionRequest(BaseModel):
+    token: str = Field(min_length=1, max_length=256)
+
+
+class CreateJobRequest(BaseModel):
+    url: str = Field(min_length=1, max_length=2048)
+    format: Literal["mp3", "mp4"]
+    quality: int | None = Field(default=None, ge=64, le=4320)
+
+
+def create_app(
+    *,
+    config: WebSecurityConfig | None = None,
+    adapter: MediaAdapter | None = None,
+    work_root: Path | None = None,
+    resolve_dns: bool = True,
+) -> FastAPI:
+    """Create the hardened FastAPI Web Edition application."""
+    cfg = config or WebSecurityConfig()
+    root_dir = work_root or Path(tempfile.mkdtemp(prefix="unduhin-web-"))
+    sessions = SessionManager(cfg)
+    jobs = JobManager(work_root=root_dir, adapter=adapter, resolve_dns=resolve_dns)
+    jobs.startup_sweep()
+
+    app = FastAPI(
+        title="unduhin",
+        docs_url=None,
+        redoc_url=None,
+        openapi_url=None,
+    )
+    app.state.config = cfg
+    app.state.sessions = sessions
+    app.state.jobs = jobs
+
+    # Middleware order: outer TrustedHostMiddleware -> SecurityHeadersMiddleware
+    app.add_middleware(SecurityHeadersMiddleware)
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=cfg.allowed_hosts,
+        www_redirect=False,
+    )
+
+    def _require_session(request: Request) -> str:
+        return sessions.verify_session(request)
+
+    def _require_csrf_json(request: Request) -> None:
+        verify_csrf(request, cfg.allowed_origins, require_json=True)
+
+    @app.get("/", response_class=HTMLResponse)
+    def index() -> HTMLResponse:
+        return HTMLResponse("<!doctype html><html><body><h1>unduhin</h1></body></html>")
+
+    @app.get("/api/health")
+    def health() -> JSONResponse:
+        ffmpeg_ok = find_ffmpeg() is not None
+        deno_ok = find_deno() is not None
+        payload = {
+            "status": "ok" if ffmpeg_ok else "degraded",
+            "ffmpeg": ffmpeg_ok,
+            "deno": deno_ok,
+            "internet_reachable": True,
+        }
+        code = status.HTTP_200_OK if ffmpeg_ok else status.HTTP_503_SERVICE_UNAVAILABLE
+        return JSONResponse(payload, status_code=code)
+
+    @app.post("/api/auth/session")
+    def create_session(
+        body: AuthSessionRequest,
+        request: Request,
+        response: Response,
+        _: None = Depends(_require_csrf_json),
+    ) -> dict[str, str]:
+        session_id = sessions.authenticate(body.token)
+        response.set_cookie(
+            key=SESSION_COOKIE_NAME,
+            value=session_id,
+            httponly=True,
+            samesite="lax",
+            secure=is_https_request(request),
+            path="/",
+            max_age=int(cfg.session_ttl_seconds),
+        )
+        return {"status": "authenticated"}
+
+    @app.post("/api/auth/logout")
+    def logout(
+        request: Request,
+        response: Response,
+        session_id: str = Depends(_require_session),
+        _: None = Depends(_require_csrf_json),
+    ) -> dict[str, str]:
+        sessions.logout(session_id)
+        response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+        return {"status": "logged_out"}
+
+    @app.post("/api/auth/revoke")
+    def revoke_all(
+        response: Response,
+        _session_id: str = Depends(_require_session),
+        _: None = Depends(_require_csrf_json),
+    ) -> dict[str, str]:
+        sessions.revoke_all()
+        response.delete_cookie(SESSION_COOKIE_NAME, path="/")
+        return {"status": "revoked"}
+
+    @app.post("/api/jobs", status_code=status.HTTP_202_ACCEPTED)
+    def create_job(
+        body: CreateJobRequest,
+        session_id: str = Depends(_require_session),
+        _: None = Depends(_require_csrf_json),
+    ) -> dict[str, str]:
+        jobs.sweep_expired()
+        sessions.check_job_rate_limit(session_id)
+        mode = MediaMode.AUDIO if body.format == "mp3" else MediaMode.VIDEO
+        try:
+            rec = jobs.submit_download(body.url, mode=mode, quality=body.quality)
+        except ValidationError as exc:
+            if exc.i18n_key == "error.rate_limited":
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail={"code": "RATE_LIMITED"},
+                ) from exc
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_URL"},
+            ) from exc
+        return {"job_id": rec.job_id, "status": rec.status.value}
+
+    @app.get("/api/jobs/{job_id}")
+    def get_job_status(
+        job_id: str,
+        _session_id: str = Depends(_require_session),
+    ) -> dict[str, object]:
+        jobs.sweep_expired()
+        rec = jobs.get_job(job_id)
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"code": "NOT_FOUND"})
+        return {
+            "job_id": rec.job_id,
+            "status": rec.status.value,
+            "progress_pct": rec.progress_pct,
+            "title_safe": rec.title_safe,
+            "error_code": rec.error_code,
+            "error_message": rec.error_message,
+        }
+
+    @app.post("/api/jobs/{job_id}/cancel")
+    def cancel_job(
+        job_id: str,
+        _session_id: str = Depends(_require_session),
+        _: None = Depends(_require_csrf_json),
+    ) -> dict[str, str]:
+        cancelled, rec = jobs.cancel_job(job_id)
+        if rec is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"code": "NOT_FOUND"})
+        if not cancelled:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "INVALID_STATE"},
+            )
+        return {"job_id": rec.job_id, "status": JobStatus.CANCELLED.value}
+
+    @app.get("/api/jobs/{job_id}/download")
+    def download_job(
+        job_id: str,
+        _session_id: str = Depends(_require_session),
+    ) -> StreamingResponse:
+        try:
+            file_path, raw_name = jobs.acquire_stream(job_id)
+        except FileNotFoundError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail={"code": "NOT_FOUND"},
+            ) from exc
+        except RuntimeError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={"code": "NOT_READY"},
+            ) from exc
+
+        safe_disp = sanitize_filename(Path(raw_name).stem) + file_path.suffix
+        media_type = "audio/mpeg" if file_path.suffix == ".mp3" else "video/mp4"
+
+        def _iter_file() -> Iterator[bytes]:
+            try:
+                with file_path.open("rb") as fh:
+                    while chunk := fh.read(65536):
+                        yield chunk
+            finally:
+                jobs.release_stream(job_id)
+
+        return StreamingResponse(
+            _iter_file(),
+            media_type=media_type,
+            headers={
+                "Content-Disposition": f'attachment; filename="{safe_disp}"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+
+    return app
+
+
+def run_web_server(
+    *,
+    host: str = "127.0.0.1",
+    port: int = 8000,
+    tailscale_hostname: str | None = None,
+) -> None:
+    """Launch uvicorn bound strictly to ``127.0.0.1`` with Server header & access logs off."""
+    import uvicorn
+
+    cfg = WebSecurityConfig(
+        host=host,
+        port=port,
+        tailscale_hostname=tailscale_hostname,
+    )
+    app = create_app(config=cfg)
+    uvicorn.run(
+        app,
+        host="127.0.0.1",
+        port=cfg.port,
+        server_header=False,
+        access_log=False,
+    )
