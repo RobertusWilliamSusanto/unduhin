@@ -25,7 +25,7 @@ from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from unduhin.config import MediaMode
-from unduhin.doctor import find_deno, find_ffmpeg
+from unduhin.doctor import CheckStatus, find_deno, find_ffmpeg, run_doctor
 from unduhin.errors import ValidationError
 from unduhin.validators import cleanup_path_with_retry, create_staging_dir, sanitize_filename
 from unduhin.web.connectivity import ConnectivityMonitor
@@ -180,6 +180,28 @@ def create_app(
         }
         return JSONResponse(payload, headers={"Cache-Control": "no-store"})
 
+    @app.get("/api/system")
+    def get_system_summary(
+        _session_id: str = Depends(_require_session),
+    ) -> JSONResponse:
+        report = run_doctor()
+        by_name = {c.component.lower(): c.status for c in report.checks}
+
+        def _map(st: CheckStatus | None) -> str:
+            if st is CheckStatus.OK:
+                return "ok"
+            if st is CheckStatus.WARN:
+                return "warn"
+            return "missing"
+
+        payload = {
+            "ffmpeg": _map(by_name.get("ffmpeg")),
+            "deno": _map(by_name.get("deno")),
+            "ytdlp": _map(by_name.get("yt-dlp")),
+            "mode": "remote" if cfg.tailscale_hostname else "local",
+        }
+        return JSONResponse(payload, headers={"Cache-Control": "no-store"})
+
     @app.post("/api/auth/session")
     def create_session(
         body: AuthSessionRequest,
@@ -247,6 +269,31 @@ def create_app(
                 detail={"code": "INVALID_URL"},
             ) from exc
         return {"job_id": rec.job_id, "status": rec.status.value}
+
+    @app.get("/api/jobs")
+    def list_jobs(
+        _session_id: str = Depends(_require_session),
+    ) -> dict[str, list[dict[str, object]]]:
+        jobs.sweep_expired()
+        now = time.monotonic()
+        items: list[dict[str, object]] = []
+        for rec in jobs.list_jobs():
+            ttl_rem: int | None = None
+            if rec.status is JobStatus.DONE and rec.completed_at is not None:
+                ttl_rem = int(max(0.0, jobs._download_ttl - (now - rec.completed_at)))
+            items.append(
+                {
+                    "job_id": rec.job_id,
+                    "kind": rec.kind,
+                    "mode": rec.mode.value,
+                    "status": rec.status.value,
+                    "progress_pct": rec.progress_pct,
+                    "title_safe": rec.title_safe,
+                    "error_code": rec.error_code,
+                    "ttl_remaining_seconds": ttl_rem,
+                }
+            )
+        return {"jobs": items}
 
     @app.post("/api/convert", status_code=status.HTTP_202_ACCEPTED)
     async def create_convert_job(

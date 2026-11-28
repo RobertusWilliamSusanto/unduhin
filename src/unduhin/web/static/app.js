@@ -2,37 +2,52 @@
   "use strict";
 
   const MAX_UPLOAD_BYTES = 500 * 1024 * 1024;
-  const ALLOWED_HOSTS = new Set([
-    "youtube.com",
-    "www.youtube.com",
-    "m.youtube.com",
-    "youtu.be",
-    "music.youtube.com",
-  ]);
+  const ALLOWED_HOSTS = new Set(["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be", "music.youtube.com"]);
   const ALLOWED_EXTS = new Set([".mp4", ".mkv", ".webm", ".mov", ".mp3", ".wav", ".m4a", ".ogg", ".flac"]);
+  const ROUTES = ["unduh", "konversi", "antrean", "sistem", "pengaturan"];
 
   const COPY = {
     id: {
-      online: "Online",
-      offline: "Offline",
-      offlineBadge: "Offline",
+      nav: { unduh: "Unduh", konversi: "Konversi", antrean: "Antrean", sistem: "Sistem", pengaturan: "Pengaturan" },
+      status: { online: "Online", offline: "Offline", device_offline: "Perangkat Offline", host_unreachable: "Host Mati", internet_down: "Internet Mati", checking: "Memeriksa...", session_expired: "Sesi Berakhir" },
       authHeading: "Hubungkan Sesi",
       authDesc: "Masukkan token sesi yang tampil di komputer utama Anda.",
       tokenLabel: "Token Sesi",
       btnAuth: "Masuk",
       btnPaste: "Tempel",
-      tabYt: "YouTube",
-      tabConvert: "Konversi File",
       endSession: "Akhiri sesi",
       ytHeading: "Unduh dari YouTube",
       urlLabel: "Link Video YouTube (https://)",
       formatLabel: "Format Output",
       btnSubmit: "Mulai Unduh",
+      jobPanelHeading: "Status & Hasil",
+      jobEmpty: "Belum ada pekerjaan aktif. Tempel link YouTube untuk memulai.",
+      goConvert: "Buka Konversi File",
       convertHeading: "Konversi File Lokal",
       dropTitle: "Pilih atau letakkan file video/audio",
       dropSub: "Maksimal 500 MiB (MP4, MKV, WebM, MOV, MP3, WAV, M4A, OGG, FLAC)",
       convertFormatLabel: "Format Tujuan",
       btnConvert: "Konversi File",
+      queueHeading: "Antrean Pekerjaan",
+      queueEmpty: "Belum ada riwayat pekerjaan di sesi ini.",
+      sysHeading: "Status Sistem",
+      sysDesc: "Pemeriksaan komponen lokal (tanpa menampilkan path berkas).",
+      sysModeLabel: "Mode",
+      sysOk: "Siap",
+      sysWarn: "Peringatan",
+      sysMissing: "Tidak ada",
+      sysLocal: "Lokal (127.0.0.1)",
+      sysRemote: "Jarak Jauh (Tailscale Serve)",
+      setHeading: "Pengaturan",
+      setLang: "Bahasa",
+      setTheme: "Tema",
+      themeAuto: "Otomatis",
+      themeLight: "Terang",
+      themeDark: "Gelap",
+      setEffect: "Intensitas Efek Kaca",
+      effOff: "Mati",
+      effSoft: "Lembut",
+      effFull: "Penuh",
       btnDownload: "Simpan File",
       btnRetry: "Coba Lagi",
       btnReset: "Mulai Lagi",
@@ -43,8 +58,8 @@
       dlgConfirm: "Cabut Semua Sesi",
       steps: ["Memvalidasi", "Mengunduh", "Mengonversi", "Siap"],
       ttlMin: "Dihapus otomatis dalam {m} menit",
-      ttlSec: "Dihapus otomatis dalam {s} detik",
-      offlineNote: "Internet tidak tersedia. Unduhan YouTube dinonaktifkan; gunakan tab Konversi File.",
+      offlineNote: "Koneksi offline. Unduhan YouTube dinonaktifkan; gunakan Konversi File.",
+      backOnline: "Koneksi kembali online.",
       hostUnreachable: "Komputer utama sedang mati atau tidur. Nyalakan lalu coba lagi.",
       urlBadHint: "Masukkan link https:// dari youtube.com atau youtu.be.",
       fileTooBig: "Ukuran file melebihi batas 500 MiB.",
@@ -68,26 +83,46 @@
       },
     },
     en: {
-      online: "Online",
-      offline: "Offline",
-      offlineBadge: "Offline",
+      nav: { unduh: "Download", konversi: "Convert", antrean: "Queue", sistem: "System", pengaturan: "Settings" },
+      status: { online: "Online", offline: "Offline", device_offline: "Device Offline", host_unreachable: "Host Offline", internet_down: "No Internet", checking: "Checking...", session_expired: "Session Expired" },
       authHeading: "Connect Session",
       authDesc: "Enter the session token shown on your host computer.",
       tokenLabel: "Session Token",
       btnAuth: "Sign In",
       btnPaste: "Paste",
-      tabYt: "YouTube",
-      tabConvert: "Convert File",
       endSession: "End session",
       ytHeading: "Download from YouTube",
       urlLabel: "YouTube Video Link (https://)",
       formatLabel: "Output Format",
       btnSubmit: "Start Download",
+      jobPanelHeading: "Status & Result",
+      jobEmpty: "No active job yet. Paste a YouTube link to begin.",
+      goConvert: "Open File Converter",
       convertHeading: "Convert Local File",
       dropTitle: "Choose or drop a video/audio file",
       dropSub: "Max 500 MiB (MP4, MKV, WebM, MOV, MP3, WAV, M4A, OGG, FLAC)",
       convertFormatLabel: "Target Format",
       btnConvert: "Convert File",
+      queueHeading: "Job Queue",
+      queueEmpty: "No jobs in this session yet.",
+      sysHeading: "System Status",
+      sysDesc: "Local component checks (no file paths exposed).",
+      sysModeLabel: "Mode",
+      sysOk: "Ready",
+      sysWarn: "Warning",
+      sysMissing: "Missing",
+      sysLocal: "Local (127.0.0.1)",
+      sysRemote: "Remote (Tailscale Serve)",
+      setHeading: "Settings",
+      setLang: "Language",
+      setTheme: "Theme",
+      themeAuto: "Auto",
+      themeLight: "Light",
+      themeDark: "Dark",
+      setEffect: "Glass Effect Intensity",
+      effOff: "Off",
+      effSoft: "Soft",
+      effFull: "Full",
       btnDownload: "Save File",
       btnRetry: "Try Again",
       btnReset: "Start Over",
@@ -98,8 +133,8 @@
       dlgConfirm: "Revoke All Sessions",
       steps: ["Validating", "Downloading", "Converting", "Ready"],
       ttlMin: "Auto-deleted in {m} min",
-      ttlSec: "Auto-deleted in {s} sec",
-      offlineNote: "No internet connection. YouTube downloads are disabled; use Convert File.",
+      offlineNote: "Offline. YouTube downloads are disabled; use Convert File.",
+      backOnline: "Connection is back online.",
       hostUnreachable: "Host computer is offline or asleep. Wake it and try again.",
       urlBadHint: "Enter an https:// link from youtube.com or youtu.be.",
       fileTooBig: "File exceeds the 500 MiB limit.",
@@ -127,11 +162,17 @@
   let lang = "id";
   let ytFmt = "mp3";
   let cvFmt = "mp3";
+  let authenticated = false;
   let activeJobId = null;
   let lastJobPayload = null;
   let pollTimer = null;
+  let statusTimer = null;
   let lockoutTimer = null;
   let selectedFile = null;
+  let fetchFails = 0;
+  let serverInternet = "unknown";
+  let lastDisplayKind = "checking";
+  let lastDisplayAt = 0;
 
   const $ = (id) => document.getElementById(id);
 
@@ -141,12 +182,10 @@
   function safePrefSet(k, v) {
     try { localStorage.setItem(k, v); } catch (_e) {}
   }
-
   function mapError(code) {
     const errs = COPY[lang].errors;
     return errs[code] || errs.GENERIC;
   }
-
   function showToast(msg) {
     const t = $("toast-region");
     t.textContent = msg;
@@ -158,28 +197,45 @@
     lang = next === "en" ? "en" : "id";
     safePrefSet("unduhin_lang", lang);
     document.documentElement.lang = lang;
-    $("btn-lang-id").setAttribute("aria-pressed", String(lang === "id"));
-    $("btn-lang-en").setAttribute("aria-pressed", String(lang === "en"));
+    $("btn-lang-id").setAttribute("aria-checked", String(lang === "id"));
+    $("btn-lang-en").setAttribute("aria-checked", String(lang === "en"));
     const c = COPY[lang];
+    ROUTES.forEach((r) => { $("nav-label-" + r).textContent = c.nav[r]; });
     $("auth-heading").textContent = c.authHeading;
     $("auth-desc").textContent = c.authDesc;
     $("token-label").textContent = c.tokenLabel;
     $("btn-auth").textContent = c.btnAuth;
     $("btn-paste-token").textContent = c.btnPaste;
-    $("tab-youtube").textContent = c.tabYt;
-    $("tab-convert-label").textContent = c.tabConvert;
-    $("offline-badge").textContent = c.offlineBadge;
-    $("btn-end-session").textContent = c.endSession;
+    $("end-session-text").textContent = c.endSession;
     $("yt-heading").textContent = c.ytHeading;
     $("url-label").textContent = c.urlLabel;
     $("paste-url-text").textContent = c.btnPaste;
     $("format-label").textContent = c.formatLabel;
     $("btn-submit-text").textContent = c.btnSubmit;
+    $("job-panel-heading").textContent = c.jobPanelHeading;
+    $("job-empty").textContent = c.jobEmpty;
+    $("yt-offline-text").textContent = c.offlineNote;
+    $("btn-go-convert").textContent = c.goConvert;
     $("convert-heading").textContent = c.convertHeading;
     $("drop-title").textContent = c.dropTitle;
     $("drop-sub").textContent = c.dropSub;
     $("convert-format-label").textContent = c.convertFormatLabel;
     $("btn-convert").textContent = c.btnConvert;
+    $("queue-heading").textContent = c.queueHeading;
+    $("queue-empty").textContent = c.queueEmpty;
+    $("sys-heading").textContent = c.sysHeading;
+    $("sys-desc").textContent = c.sysDesc;
+    $("sys-mode-label").textContent = c.sysModeLabel;
+    $("set-heading").textContent = c.setHeading;
+    $("set-lang-label").textContent = c.setLang;
+    $("set-theme-label").textContent = c.setTheme;
+    $("theme-auto-lbl").textContent = c.themeAuto;
+    $("theme-light-lbl").textContent = c.themeLight;
+    $("theme-dark-lbl").textContent = c.themeDark;
+    $("set-effect-label").textContent = c.setEffect;
+    $("eff-off-lbl").textContent = c.effOff;
+    $("eff-soft-lbl").textContent = c.effSoft;
+    $("eff-full-lbl").textContent = c.effFull;
     $("btn-download").textContent = c.btnDownload;
     $("btn-retry").textContent = c.btnRetry;
     $("btn-reset").textContent = c.btnReset;
@@ -193,20 +249,104 @@
     $("step-downloading").textContent = c.steps[1];
     $("step-converting").textContent = c.steps[2];
     $("step-done").textContent = c.steps[3];
+    renderConnectivity(true);
   }
 
   function applyTheme(theme) {
     const val = ["auto", "light", "dark"].includes(theme) ? theme : "auto";
     document.documentElement.setAttribute("data-theme", val);
-    $("theme-select").value = val;
     safePrefSet("unduhin_theme", val);
+    ["auto", "light", "dark"].forEach((t) => $("theme-" + t).setAttribute("aria-checked", String(t === val)));
   }
 
   function applyEffect(eff) {
     const val = ["off", "soft", "full"].includes(eff) ? eff : "soft";
     document.documentElement.setAttribute("data-effect", val);
-    $("effect-select").value = val;
     safePrefSet("unduhin_effect", val);
+    ["off", "soft", "full"].forEach((e) => $("eff-" + e).setAttribute("aria-checked", String(e === val)));
+  }
+
+  function navigate(route) {
+    const target = ROUTES.includes(route) ? route : "unduhin";
+    const r = target === "unduhin" ? "unduh" : target;
+    ROUTES.forEach((name) => {
+      $("view-" + name).classList.toggle("hidden", name !== r);
+      const nav = $("nav-" + name);
+      if (name === r) nav.setAttribute("aria-current", "page");
+      else nav.removeAttribute("aria-current");
+    });
+    if (r === "antrean" && authenticated) loadQueue();
+    if (r === "sistem" && authenticated) loadSystem();
+  }
+
+  function renderConnectivity(force) {
+    const isLocal = ["127.0.0.1", "localhost"].includes(window.location.hostname);
+    const out = window.UnduhinStatus.reduceStatus({
+      authExpired: !authenticated && lastDisplayKind === "session_expired",
+      deviceOnline: navigator.onLine,
+      consecutiveFetchFails: fetchFails,
+      serverInternet,
+      isLocalHost: isLocal,
+    });
+    const now = Date.now();
+    if (!force && out.kind !== lastDisplayKind && !window.UnduhinStatus.canSwitchDisplay(lastDisplayAt, now, 1500)) {
+      return;
+    }
+    if (out.kind !== lastDisplayKind && lastDisplayKind !== "checking" && out.kind === "online") {
+      showToast(COPY[lang].backOnline);
+    }
+    lastDisplayKind = out.kind;
+    lastDisplayAt = now;
+    const pill = $("status-pill");
+    pill.className = "pill pill-" + out.tone;
+    $("status-text").textContent = COPY[lang].status[out.kind] || COPY[lang].status.checking;
+    $("yt-offline-note").classList.toggle("hidden", out.youtubeAllowed);
+    $("btn-submit").disabled = !out.youtubeAllowed;
+  }
+
+  async function pollConnectivity() {
+    if (!authenticated || document.visibilityState === "hidden") return;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
+    try {
+      const res = await fetch("/api/status", { credentials: "same-origin", signal: ctrl.signal });
+      clearTimeout(timer);
+      if (res.status === 401) {
+        handleSessionExpired();
+        return;
+      }
+      if (res.ok) {
+        const data = await res.json();
+        fetchFails = 0;
+        serverInternet = data.internet || "unknown";
+      } else {
+        fetchFails += 1;
+      }
+    } catch (_e) {
+      clearTimeout(timer);
+      fetchFails += 1;
+    }
+    renderConnectivity(false);
+    scheduleStatusPoll();
+  }
+
+  function scheduleStatusPoll() {
+    if (statusTimer) clearTimeout(statusTimer);
+    if (!authenticated || document.visibilityState === "hidden") return;
+    const delay = window.UnduhinStatus.nextPollDelayMs(fetchFails);
+    statusTimer = setTimeout(pollConnectivity, delay);
+  }
+
+  function handleSessionExpired() {
+    authenticated = false;
+    lastDisplayKind = "session_expired";
+    if (statusTimer) clearTimeout(statusTimer);
+    if (pollTimer) clearInterval(pollTimer);
+    $("workspace").classList.add("hidden");
+    $("main-nav").classList.add("hidden");
+    $("btn-end-session").classList.add("hidden");
+    $("auth-card").classList.remove("hidden");
+    renderConnectivity(true);
   }
 
   async function apiJson(url, method, bodyObj) {
@@ -246,9 +386,15 @@
         if (res.status === 429) startLockoutCountdown(300);
         return;
       }
+      authenticated = true;
+      fetchFails = 0;
       $("token-input").value = "";
       $("auth-card").classList.add("hidden");
       $("workspace").classList.remove("hidden");
+      $("main-nav").classList.remove("hidden");
+      $("btn-end-session").classList.remove("hidden");
+      navigate(window.location.hash.replace(/^#\/?/, "") || "unduh");
+      pollConnectivity();
     } catch (_e) {
       $("auth-error").textContent = COPY[lang].hostUnreachable;
       $("auth-error").classList.remove("hidden");
@@ -257,9 +403,14 @@
 
   function validateUrlInline(raw) {
     const val = raw.trim();
+    const meta = $("url-meta");
     $("host-chip").classList.add("hidden");
     $("url-hint").classList.add("hidden");
-    if (!val) return;
+    if (!val) {
+      meta.classList.add("hidden");
+      return;
+    }
+    meta.classList.remove("hidden");
     try {
       const u = new URL(val);
       const h = u.hostname.toLowerCase();
@@ -331,14 +482,11 @@
   }
 
   async function pollJob() {
-    if (!activeJobId) return;
+    if (!activeJobId || !authenticated) return;
     try {
       const res = await fetch(`/api/jobs/${encodeURIComponent(activeJobId)}`, { credentials: "same-origin" });
       if (res.status === 401) {
-        clearInterval(pollTimer);
-        $("workspace").classList.add("hidden");
-        $("job-sheet").classList.add("hidden");
-        $("auth-card").classList.remove("hidden");
+        handleSessionExpired();
         return;
       }
       if (!res.ok) return;
@@ -379,9 +527,10 @@
     }
   }
 
-  function openJobSheet(jobId) {
+  function openJobPanel(jobId) {
     activeJobId = jobId;
-    $("job-sheet").classList.remove("hidden");
+    $("job-empty").classList.add("hidden");
+    $("job-active").classList.remove("hidden");
     $("job-error").classList.add("hidden");
     $("job-ttl").classList.add("hidden");
     $("btn-download").classList.add("hidden");
@@ -393,22 +542,46 @@
     pollJob();
   }
 
-  async function checkHealth() {
+  async function loadQueue() {
     try {
-      const res = await fetch("/api/health", { credentials: "same-origin" });
+      const res = await fetch("/api/jobs", { credentials: "same-origin" });
+      if (!res.ok) return;
       const data = await res.json();
-      const online = Boolean(data.internet_reachable);
-      const pill = $("net-pill");
-      pill.textContent = online ? COPY[lang].online : COPY[lang].offline;
-      pill.className = online ? "pill pill-info" : "pill pill-warn";
-      $("offline-badge").classList.toggle("hidden", online);
-      $("yt-offline-note").textContent = COPY[lang].offlineNote;
-      $("yt-offline-note").classList.toggle("hidden", online);
-      $("btn-submit").disabled = !online;
-    } catch (_e) {
-      $("net-pill").textContent = COPY[lang].offline;
-      $("net-pill").className = "pill pill-warn";
-    }
+      const list = $("queue-list");
+      while (list.firstChild) list.removeChild(list.firstChild);
+      const items = data.jobs || [];
+      $("queue-empty").classList.toggle("hidden", items.length > 0);
+      items.forEach((j) => {
+        const li = document.createElement("li");
+        li.className = "queue-item";
+        const span = document.createElement("span");
+        span.textContent = `${j.title_safe || j.job_id} (${j.mode.toUpperCase()}) - ${j.status} ${Math.round(j.progress_pct || 0)}%`;
+        li.appendChild(span);
+        if (j.status === "done") {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "btn-secondary";
+          btn.textContent = COPY[lang].btnDownload;
+          btn.addEventListener("click", () => triggerDownload(j.job_id, j.title_safe));
+          li.appendChild(btn);
+        }
+        list.appendChild(li);
+      });
+    } catch (_e) {}
+  }
+
+  async function loadSystem() {
+    try {
+      const res = await fetch("/api/system", { credentials: "same-origin" });
+      if (!res.ok) return;
+      const d = await res.json();
+      const c = COPY[lang];
+      const lbl = (v) => (v === "ok" ? c.sysOk : v === "warn" ? c.sysWarn : c.sysMissing);
+      $("sys-ffmpeg").textContent = lbl(d.ffmpeg);
+      $("sys-deno").textContent = lbl(d.deno);
+      $("sys-ytdlp").textContent = lbl(d.ytdlp);
+      $("sys-mode").textContent = d.mode === "remote" ? c.sysRemote : c.sysLocal;
+    } catch (_e) {}
   }
 
   document.addEventListener("DOMContentLoaded", () => {
@@ -418,8 +591,18 @@
 
     $("btn-lang-id").addEventListener("click", () => setLang("id"));
     $("btn-lang-en").addEventListener("click", () => setLang("en"));
-    $("theme-select").addEventListener("change", (e) => applyTheme(e.target.value));
-    $("effect-select").addEventListener("change", (e) => applyEffect(e.target.value));
+    ["auto", "light", "dark"].forEach((t) => $("theme-" + t).addEventListener("click", () => applyTheme(t)));
+    ["off", "soft", "full"].forEach((e) => $("eff-" + e).addEventListener("click", () => applyEffect(e)));
+
+    window.addEventListener("hashchange", () => {
+      if (authenticated) navigate(window.location.hash.replace(/^#\/?/, ""));
+    });
+    window.addEventListener("online", () => pollConnectivity());
+    window.addEventListener("offline", () => renderConnectivity(true));
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible") pollConnectivity();
+      else if (statusTimer) clearTimeout(statusTimer);
+    });
 
     if (navigator.clipboard && typeof navigator.clipboard.readText === "function") {
       $("btn-paste-token").classList.remove("hidden");
@@ -442,21 +625,10 @@
       inp.type = show ? "text" : "password";
       $("btn-toggle-token").setAttribute("aria-pressed", String(show));
     });
-
     $("auth-form").addEventListener("submit", (e) => {
       e.preventDefault();
       authenticate($("token-input").value.trim());
     });
-
-    const switchTab = (tab) => {
-      const isYt = tab === "yt";
-      $("tab-youtube").setAttribute("aria-selected", String(isYt));
-      $("tab-convert").setAttribute("aria-selected", String(!isYt));
-      $("panel-youtube").classList.toggle("hidden", !isYt);
-      $("panel-convert").classList.toggle("hidden", isYt);
-    };
-    $("tab-youtube").addEventListener("click", () => switchTab("yt"));
-    $("tab-convert").addEventListener("click", () => switchTab("cv"));
 
     ["fmt-mp4", "fmt-mp3"].forEach((id) => {
       $(id).addEventListener("click", () => {
@@ -474,6 +646,7 @@
     });
 
     $("url-input").addEventListener("input", (e) => validateUrlInline(e.target.value));
+    $("btn-go-convert").addEventListener("click", () => { window.location.hash = "#/konversi"; });
 
     $("file-input").addEventListener("change", (e) => handleFilePick(e.target.files[0]));
     const dz = $("drop-zone");
@@ -494,7 +667,7 @@
         return;
       }
       const data = await res.json();
-      openJobSheet(data.job_id);
+      openJobPanel(data.job_id);
     };
 
     $("job-form").addEventListener("submit", (e) => {
@@ -520,14 +693,16 @@
         return;
       }
       const data = await res.json();
-      openJobSheet(data.job_id);
+      window.location.hash = "#/unduh";
+      openJobPanel(data.job_id);
     });
 
     $("btn-cancel").addEventListener("click", async () => {
       if (activeJobId) await apiJson(`/api/jobs/${encodeURIComponent(activeJobId)}/cancel`, "POST", {});
     });
     $("btn-reset").addEventListener("click", () => {
-      $("job-sheet").classList.add("hidden");
+      $("job-active").classList.add("hidden");
+      $("job-empty").classList.remove("hidden");
       activeJobId = null;
     });
     $("btn-retry").addEventListener("click", () => {
@@ -539,9 +714,7 @@
     $("btn-dlg-confirm").addEventListener("click", async () => {
       await apiJson("/api/auth/revoke", "POST", {});
       $("revoke-dialog").close();
-      $("workspace").classList.add("hidden");
-      $("job-sheet").classList.add("hidden");
-      $("auth-card").classList.remove("hidden");
+      handleSessionExpired();
       showToast(COPY[lang].sessionEnded);
     });
 
@@ -556,7 +729,5 @@
       history.replaceState(null, "", window.location.pathname);
       if (tok) authenticate(tok);
     }
-
-    checkHealth();
   });
 })();

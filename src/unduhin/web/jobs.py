@@ -341,6 +341,11 @@ class JobManager:
         with self._lock:
             return self._jobs.get(job_id)
 
+    def list_jobs(self) -> list[JobRecord]:
+        """Return all current jobs ordered newest-first."""
+        with self._lock:
+            return sorted(self._jobs.values(), key=lambda r: r.created_at, reverse=True)
+
     def cancel_job(self, job_id: str) -> tuple[bool, JobRecord | None]:
         """Request cancellation of a non-terminal job."""
         rec = self.get_job(job_id)

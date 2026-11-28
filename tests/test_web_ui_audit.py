@@ -42,18 +42,32 @@ def _blend(fg: tuple[int, int, int], alpha: float, bg: tuple[int, int, int]) -> 
 
 
 def test_wcag_aa_contrast_on_worst_case_glass_surfaces() -> None:
-    # Light mode worst-case glass: rgba(255,255,255, 0.78) over #E3ECE9 tinted mesh
-    light_glass = _blend((255, 255, 255), 0.78, (227, 236, 233))
+    # Light mode worst-case glass: rgba(255,255,255, 0.78) over #DCE6E3 tinted mesh
+    light_glass = _blend((255, 255, 255), 0.78, (220, 230, 227))
     assert _contrast_ratio((20, 26, 24), light_glass) >= 4.5  # --text #141A18
-    assert _contrast_ratio((74, 85, 82), light_glass) >= 4.5  # --text-muted #4A5552
+    assert _contrast_ratio((70, 82, 78), light_glass) >= 4.5  # --text-muted #46524E
+    assert _contrast_ratio((82, 94, 90), (255, 255, 255)) >= 4.5  # --placeholder #525E5A
+    assert _contrast_ratio((70, 82, 78), (226, 234, 231)) >= 4.5  # inactive tab on --seg-bg
     assert _contrast_ratio((255, 255, 255), (15, 107, 92)) >= 4.5  # --accent #0F6B5C
     assert _contrast_ratio((255, 255, 255), (180, 35, 24)) >= 4.5  # --err #B42318
+    # Light status pills
+    assert _contrast_ratio((17, 107, 62), (229, 245, 236)) >= 4.5  # ok
+    assert _contrast_ratio((133, 77, 0), (255, 243, 220)) >= 4.5  # warn
+    assert _contrast_ratio((180, 35, 24), (254, 236, 236)) >= 4.5  # err
+    assert _contrast_ratio((70, 82, 78), (230, 236, 234)) >= 4.5  # muted
 
-    # Dark mode worst-case glass: rgba(22,32,29, 0.78) over #192A26 tinted mesh
-    dark_glass = _blend((22, 32, 29), 0.78, (25, 42, 38))
+    # Dark mode worst-case glass: rgba(21,31,28, 0.78) over #192A26 tinted mesh
+    dark_glass = _blend((21, 31, 28), 0.78, (25, 42, 38))
     assert _contrast_ratio((240, 245, 243), dark_glass) >= 4.5  # --text #F0F5F3
-    assert _contrast_ratio((167, 181, 176), dark_glass) >= 4.5  # --text-muted #A7B5B0
+    assert _contrast_ratio((169, 184, 179), dark_glass) >= 4.5  # --text-muted #A9B8B3
+    assert _contrast_ratio((153, 169, 164), (21, 31, 28)) >= 4.5  # --placeholder #99A9A4
+    assert _contrast_ratio((169, 184, 179), (29, 41, 37)) >= 4.5  # inactive tab on --seg-bg
     assert _contrast_ratio((255, 255, 255), (24, 122, 104)) >= 4.5  # --accent #187A68
+    # Dark status pills
+    assert _contrast_ratio((52, 211, 153), (13, 41, 30)) >= 4.5  # ok
+    assert _contrast_ratio((251, 191, 36), (42, 31, 10)) >= 4.5  # warn
+    assert _contrast_ratio((248, 113, 113), (50, 21, 21)) >= 4.5  # err
+    assert _contrast_ratio((169, 184, 179), (30, 40, 37)) >= 4.5  # muted
 
 
 def test_ui_asset_size_budgets_and_blur_count() -> None:
@@ -120,6 +134,19 @@ def test_au2_csp_and_policy_regression(tmp_path: Path) -> None:
     assert "access-control-allow-origin" not in {k.lower() for k in res.headers}
     assert client.get("/docs").status_code == 404
     assert client.get("/openapi.json").status_code == 404
+    assert client.get("/api/jobs").status_code == 401
+    assert client.get("/api/system").status_code == 401
+
+    auth = client.post(
+        "/api/auth/session",
+        json={"token": cfg.session_token},
+        headers={"Origin": "http://127.0.0.1:8000", "X-Unduhin-CSRF": "1"},
+    )
+    assert auth.status_code == 200
+    assert client.get("/api/jobs").json() == {"jobs": []}
+    sys_res = client.get("/api/system")
+    assert sys_res.status_code == 200
+    assert set(sys_res.json().keys()) == {"ffmpeg", "deno", "ytdlp", "mode"}
 
 
 def test_au3_web_edition_does_not_import_gradio() -> None:
