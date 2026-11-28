@@ -62,6 +62,7 @@ def _make_client(tmp_path: Path, **cfg_kwargs) -> tuple[TestClient, WebSecurityC
         adapter=FakeWebAdapter(),
         work_root=tmp_path,
         resolve_dns=False,
+        internet_check=lambda: True,
     )
     return TestClient(app, base_url="http://127.0.0.1:8000"), cfg
 

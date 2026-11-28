@@ -2,12 +2,23 @@
 
 from __future__ import annotations
 
+import socket
 import tempfile
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
+from fastapi import (
+    Depends,
+    FastAPI,
+    File,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
@@ -15,7 +26,12 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from unduhin.config import MediaMode
 from unduhin.doctor import find_deno, find_ffmpeg
 from unduhin.errors import ValidationError
-from unduhin.validators import sanitize_filename
+from unduhin.validators import cleanup_path_with_retry, create_staging_dir, sanitize_filename
+from unduhin.web.convert import (
+    FfmpegRunner,
+    detect_demuxer_from_magic_bytes,
+    validate_upload_extension,
+)
 from unduhin.web.jobs import JobManager, JobStatus
 from unduhin.web.security import (
     SESSION_COOKIE_NAME,
@@ -45,19 +61,35 @@ class CreateJobRequest(BaseModel):
     quality: int | None = Field(default=None, ge=64, le=4320)
 
 
+def _default_internet_check() -> bool:
+    try:
+        with socket.create_connection(("1.1.1.1", 443), timeout=1.5):
+            return True
+    except OSError:
+        return False
+
+
 def create_app(
     *,
     config: WebSecurityConfig | None = None,
     adapter: MediaAdapter | None = None,
     work_root: Path | None = None,
     resolve_dns: bool = True,
+    internet_check: Callable[[], bool] | None = None,
+    ffmpeg_runner: FfmpegRunner | None = None,
 ) -> FastAPI:
     """Create the hardened FastAPI Web Edition application."""
     cfg = config or WebSecurityConfig()
     root_dir = work_root or Path(tempfile.mkdtemp(prefix="unduhin-web-"))
     sessions = SessionManager(cfg)
-    jobs = JobManager(work_root=root_dir, adapter=adapter, resolve_dns=resolve_dns)
+    jobs = JobManager(
+        work_root=root_dir,
+        adapter=adapter,
+        resolve_dns=resolve_dns,
+        ffmpeg_runner=ffmpeg_runner,
+    )
     jobs.startup_sweep()
+    net_check = internet_check or _default_internet_check
 
     app = FastAPI(
         title="unduhin",
@@ -82,6 +114,9 @@ def create_app(
 
     def _require_csrf_json(request: Request) -> None:
         verify_csrf(request, cfg.allowed_origins, require_json=True)
+
+    def _require_csrf_multipart(request: Request) -> None:
+        verify_csrf(request, cfg.allowed_origins, require_json=False)
 
     @app.get("/")
     def index() -> FileResponse:
@@ -113,11 +148,12 @@ def create_app(
     def health() -> JSONResponse:
         ffmpeg_ok = find_ffmpeg() is not None
         deno_ok = find_deno() is not None
+        net_ok = net_check()
         payload = {
             "status": "ok" if ffmpeg_ok else "degraded",
             "ffmpeg": ffmpeg_ok,
             "deno": deno_ok,
-            "internet_reachable": True,
+            "internet_reachable": net_ok,
         }
         code = status.HTTP_200_OK if ffmpeg_ok else status.HTTP_503_SERVICE_UNAVAILABLE
         return JSONResponse(payload, status_code=code)
@@ -168,6 +204,11 @@ def create_app(
         session_id: str = Depends(_require_session),
         _: None = Depends(_require_csrf_json),
     ) -> dict[str, str]:
+        if not net_check():
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail={"code": "NETWORK_OFFLINE"},
+            )
         jobs.sweep_expired()
         sessions.check_job_rate_limit(session_id)
         mode = MediaMode.AUDIO if body.format == "mp3" else MediaMode.VIDEO
@@ -182,6 +223,74 @@ def create_app(
             raise HTTPException(
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail={"code": "INVALID_URL"},
+            ) from exc
+        return {"job_id": rec.job_id, "status": rec.status.value}
+
+    @app.post("/api/convert", status_code=status.HTTP_202_ACCEPTED)
+    async def create_convert_job(
+        file: Annotated[UploadFile, File()],
+        format: Annotated[Literal["mp3", "mp4"], Form()],
+        session_id: str = Depends(_require_session),
+        _: None = Depends(_require_csrf_multipart),
+    ) -> dict[str, str]:
+        jobs.sweep_expired()
+        sessions.check_job_rate_limit(session_id)
+        try:
+            ext = validate_upload_extension(file.filename or "")
+        except ValidationError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_INPUT"},
+            ) from exc
+
+        staged_dir = create_staging_dir(jobs.staging_root)
+        staged_input = staged_dir / f"upload{ext}"
+        total = 0
+        try:
+            with staged_input.open("wb") as out_fh:
+                while chunk := await file.read(65536):
+                    total += len(chunk)
+                    if total > cfg.max_upload_bytes:
+                        raise HTTPException(
+                            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                            detail={"code": "LIMIT_EXCEEDED"},
+                        )
+                    out_fh.write(chunk)
+
+            with staged_input.open("rb") as in_fh:
+                header = in_fh.read(64)
+            demuxer = detect_demuxer_from_magic_bytes(header)
+        except HTTPException:
+            cleanup_path_with_retry(staged_dir)
+            raise
+        except ValidationError as exc:
+            cleanup_path_with_retry(staged_dir)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_INPUT"},
+            ) from exc
+        except Exception as exc:
+            cleanup_path_with_retry(staged_dir)
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail={"code": "INVALID_INPUT"},
+            ) from exc
+
+        mode = MediaMode.AUDIO if format == "mp3" else MediaMode.VIDEO
+        title_safe = sanitize_filename(Path(file.filename or "media").stem)
+        try:
+            rec = jobs.submit_convert(
+                staged_dir=staged_dir,
+                staged_input=staged_input,
+                demuxer=demuxer,
+                mode=mode,
+                title_safe=title_safe,
+            )
+        except ValidationError as exc:
+            cleanup_path_with_retry(staged_dir)
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail={"code": "RATE_LIMITED"},
             ) from exc
         return {"job_id": rec.job_id, "status": rec.status.value}
 

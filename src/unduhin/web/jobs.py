@@ -25,6 +25,7 @@ from unduhin.config import (
     MediaInfo,
     MediaMode,
 )
+from unduhin.doctor import find_ffmpeg
 from unduhin.errors import (
     CancelledError,
     PathSecurityError,
@@ -41,6 +42,7 @@ from unduhin.validators import (
     validate_post_extract_youtube,
     validate_youtube_url_strict,
 )
+from unduhin.web.convert import FfmpegRunner, run_hardened_conversion
 from unduhin.ytdlp_adapter import (
     CancelCheck,
     MediaAdapter,
@@ -126,6 +128,7 @@ class JobManager:
         meta_ttl_seconds: float = WEB_JOB_META_TTL_SECONDS,
         resolve_dns: bool = True,
         lang: SupportedLang = "id",
+        ffmpeg_runner: FfmpegRunner | None = None,
     ) -> None:
         self._work_root = work_root.resolve()
         self._downloads_dir = self._work_root / "downloads"
@@ -138,6 +141,7 @@ class JobManager:
         self._meta_ttl = meta_ttl_seconds
         self._resolve_dns = resolve_dns
         self._lang: SupportedLang = lang
+        self._ffmpeg_runner = ffmpeg_runner
         self._lock = threading.RLock()
         self._jobs: dict[str, JobRecord] = {}
         self._executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="unduhin-web")
@@ -226,6 +230,106 @@ class JobManager:
             self._executor.submit(self._run_download_job, job_id)
             logger.info("job_queued job_id=%s mode=%s", job_id, mode.value)
             return rec
+
+    def submit_convert(
+        self,
+        *,
+        staged_dir: Path,
+        staged_input: Path,
+        demuxer: str,
+        mode: MediaMode,
+        title_safe: str,
+    ) -> JobRecord:
+        """Enqueue an offline L2 local conversion job from a validated staging file."""
+        with self._lock:
+            active_count = sum(
+                1 for r in self._jobs.values() if r.status not in _TERMINAL_STATES
+            )
+            if active_count >= self._max_queue_size:
+                raise ValidationError("error.rate_limited")
+
+            job_id = str(uuid.uuid4())
+            rec = JobRecord(
+                job_id=job_id,
+                kind="convert",
+                mode=mode,
+                title_safe=title_safe[:120],
+            )
+            self._jobs[job_id] = rec
+            self._executor.submit(
+                self._run_convert_job,
+                job_id,
+                staged_dir,
+                staged_input,
+                demuxer,
+            )
+            logger.info("convert_queued job_id=%s mode=%s", job_id, mode.value)
+            return rec
+
+    def _run_convert_job(
+        self,
+        job_id: str,
+        staged_dir: Path,
+        staged_input: Path,
+        demuxer: str,
+    ) -> None:
+        rec = self.get_job(job_id)
+        if rec is None:
+            cleanup_path_with_retry(staged_dir)
+            return
+        try:
+            with self._lock:
+                if rec.cancel_event.is_set() or rec.status is JobStatus.CANCELLED:
+                    rec.status = JobStatus.CANCELLED
+                    rec.completed_at = time.monotonic()
+                    return
+                rec.status = JobStatus.CONVERTING
+                rec.progress_pct = 20.0
+
+            assert_within_directory(staged_input, staged_dir)
+            expected_ext = MODE_EXTENSION_MAP[rec.mode]
+            staged_output = staged_dir / f"out{expected_ext}"
+
+            run_hardened_conversion(
+                ffmpeg_bin=find_ffmpeg(),
+                demuxer=demuxer,
+                input_path=staged_input,
+                output_path=staged_output,
+                mode=rec.mode,
+                runner=self._ffmpeg_runner,
+            )
+
+            assert_within_directory(staged_output, staged_dir)
+            assert_allowed_extension(staged_output, rec.mode)
+
+            dest_path = (self._downloads_dir / f"{job_id}{expected_ext}").resolve()
+            if not dest_path.is_relative_to(self._downloads_dir):
+                raise PathSecurityError("error.path_security", path=job_id)
+            shutil.move(str(staged_output), str(dest_path))
+
+            with self._lock:
+                rec.output_ext = expected_ext
+                rec.progress_pct = 100.0
+                rec.status = JobStatus.DONE
+                rec.completed_at = time.monotonic()
+            logger.info("convert_done job_id=%s", job_id)
+        except UnduhinError as exc:
+            with self._lock:
+                rec.status = JobStatus.FAILED
+                rec.error_code = exc.i18n_key
+                rec.error_message = exc.format(self._lang)
+                rec.completed_at = time.monotonic()
+            logger.info("convert_failed job_id=%s code=%s", job_id, exc.i18n_key)
+        except Exception as exc:
+            mapped = classify_exception(exc)
+            with self._lock:
+                rec.status = JobStatus.FAILED
+                rec.error_code = mapped.i18n_key
+                rec.error_message = mapped.format(self._lang)
+                rec.completed_at = time.monotonic()
+            logger.info("convert_failed job_id=%s code=%s", job_id, mapped.i18n_key)
+        finally:
+            cleanup_path_with_retry(staged_dir)
 
     def get_job(self, job_id: str) -> JobRecord | None:
         try:

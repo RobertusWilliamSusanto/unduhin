@@ -38,7 +38,12 @@ def test_service_worker_never_caches_api_and_has_kill_switch() -> None:
 
 def test_pwa_routes_served_same_origin_with_security_headers(tmp_path: Path) -> None:
     cfg = WebSecurityConfig(port=8000)
-    app = create_app(config=cfg, work_root=tmp_path, resolve_dns=False)
+    app = create_app(
+        config=cfg,
+        work_root=tmp_path,
+        resolve_dns=False,
+        internet_check=lambda: True,
+    )
     client = TestClient(app, base_url="http://127.0.0.1:8000")
 
     for route in ("/", "/manifest.json", "/sw.js", "/static/style.css", "/static/app.js", "/static/icon.svg"):
