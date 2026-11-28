@@ -402,3 +402,91 @@ def run_doctor(*, lang: str | None = None, os_family: str | None = None) -> Doct
         check_deno(os_family=resolved_os, lang=lang),
     )
     return DoctorReport(os_family=resolved_os, checks=checks)
+
+
+def check_web_remote_security(
+    *,
+    bind_host: str = "127.0.0.1",
+    tailscale_hostname: str | None = None,
+    funnel_probe: str | None = None,
+) -> tuple[DoctorCheck, ...]:
+    """Read-only security audit for Web Edition bind host, *.ts.net allowlist, and Funnel."""
+    from unduhin.errors import ValidationError
+    from unduhin.web.security import validate_bind_host, validate_tailscale_hostname
+
+    results: list[DoctorCheck] = []
+
+    try:
+        validate_bind_host(bind_host)
+        results.append(
+            DoctorCheck(
+                component="Web Bind",
+                status=CheckStatus.OK,
+                detail="Bound strictly to 127.0.0.1",
+                tier=CheckTier.RECOMMENDED,
+            )
+        )
+    except ValidationError:
+        results.append(
+            DoctorCheck(
+                component="Web Bind",
+                status=CheckStatus.MISSING,
+                detail=f"Unsafe bind host '{bind_host}' (must be 127.0.0.1)",
+                fix_hint="Bind strictly to 127.0.0.1",
+                tier=CheckTier.RECOMMENDED,
+            )
+        )
+
+    env_ts = tailscale_hostname if tailscale_hostname is not None else os.environ.get("UNDUHIN_TAILSCALE_HOST")
+    try:
+        cleaned_ts = validate_tailscale_hostname(env_ts)
+        ts_detail = (
+            f"Single Tailscale host allowlisted: {cleaned_ts}"
+            if cleaned_ts
+            else "Localhost-only mode (no Tailscale host configured)"
+        )
+        results.append(
+            DoctorCheck(
+                component="Host/Origin Allowlist",
+                status=CheckStatus.OK,
+                detail=ts_detail,
+                tier=CheckTier.RECOMMENDED,
+            )
+        )
+    except ValidationError:
+        results.append(
+            DoctorCheck(
+                component="Host/Origin Allowlist",
+                status=CheckStatus.WARN,
+                detail="Invalid Tailscale hostname (wildcards and non-*.ts.net hosts are forbidden)",
+                fix_hint="Set UNDUHIN_TAILSCALE_HOST to a single <node>.<tailnet>.ts.net",
+                tier=CheckTier.RECOMMENDED,
+            )
+        )
+
+    probe_out = funnel_probe
+    if probe_out is None:
+        ts_bin = shutil.which("tailscale")
+        probe_out = (_run_version_probe(ts_bin, ["funnel", "status"]) or "") if ts_bin else ""
+
+    if "https://" in probe_out.lower() and "funnel" in probe_out.lower():
+        results.append(
+            DoctorCheck(
+                component="Tailscale Funnel",
+                status=CheckStatus.WARN,
+                detail="Tailscale Funnel appears active; public exposure is forbidden",
+                fix_hint="Run: tailscale funnel reset",
+                tier=CheckTier.RECOMMENDED,
+            )
+        )
+    else:
+        results.append(
+            DoctorCheck(
+                component="Tailscale Funnel",
+                status=CheckStatus.OK,
+                detail="No active Tailscale Funnel detected",
+                tier=CheckTier.RECOMMENDED,
+            )
+        )
+
+    return tuple(results)

@@ -1,0 +1,15 @@
+{
+  "name": "unduhin",
+  "short_name": "unduhin",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#F3F6F5",
+  "theme_color": "#0F6B5C",
+  "icons": [
+    {
+      "src": "/static/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

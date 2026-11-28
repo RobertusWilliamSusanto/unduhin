@@ -30,3 +30,6 @@ downloads/
 Thumbs.db
 .vscode/
 .idea/
+
+dist-demo/
+artifacts/

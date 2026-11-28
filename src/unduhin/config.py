@@ -42,6 +42,13 @@ class ItemStatus(StrEnum):
     PLANNED = "planned"
 
 
+class ValidationProfile(StrEnum):
+    """URL validation profile separating CLI multi-site from Web Edition strict YouTube."""
+
+    CLI_GENERAL = "cli_general"
+    WEB_YOUTUBE_STRICT = "web_youtube_strict"
+
+
 DEFAULT_AUDIO_BITRATE: int = 192
 MIN_AUDIO_BITRATE: int = 64
 MAX_AUDIO_BITRATE: int = 320
@@ -83,6 +90,24 @@ MAX_BATCH_URLS: int = 500
 
 MAX_UI_URL_LENGTH: int = 2048
 DEFAULT_UI_PORT: int = 7860
+
+WEB_ALLOWED_YOUTUBE_HOSTS: frozenset[str] = frozenset(
+    {
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "youtu.be",
+        "music.youtube.com",
+    }
+)
+WEB_ALLOWED_EXTRACTORS: tuple[str, ...] = ("^youtube$",)
+WEB_MAX_DURATION_SECONDS: int = 3600
+WEB_MAX_FILESIZE_BYTES: int = 2 * 1024 * 1024 * 1024
+WEB_JOB_TIMEOUT_SECONDS: int = 600
+WEB_DOWNLOAD_TTL_SECONDS: int = 1800
+WEB_JOB_META_TTL_SECONDS: int = 3600
+WEB_MAX_UPLOAD_BYTES: int = 500 * 1024 * 1024
+WEB_CONVERT_TIMEOUT_SECONDS: int = 300
 
 ALLOWED_TEMPLATE_FIELDS: frozenset[str] = frozenset(
     {"title", "id", "uploader", "upload_date", "ext"}
@@ -140,6 +165,7 @@ class MediaInfo:
     playlist_count: int | None = None
     entries: tuple[MediaInfo, ...] = ()
     formats: tuple[FormatOption, ...] = ()
+    extractor_key: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
