@@ -4,8 +4,8 @@
 
 | ID | Skenario Uji | Perangkat / Kondisi | Ekspektasi Lulus | Status |
 |---|---|---|---|---|
-| **UI-01** | Responsif layar (`360px`, `390px`, `768px`, `1280px`) | DevTools Responsive / HP | Tidak ada horizontal scroll; di mobile job sheet tampil sebagai bottom sheet; di desktop kolom terpusat `<= 680px`. | |
-| **UI-02** | Kelancaran scroll & intensitas efek (`Penuh` / `Lembut` / `Mati`) | HP Android kelas menengah & iPhone | Scroll lancar 60fps; mengganti efek langsung mengubah blur header/sheet; preferensi tersimpan saat reload. | |
+| **UI-01** | Responsif sidebar & layar (`360px`, `768px`, `1200px`, `1920px`) | DevTools Responsive / HP | `< 768px`: bottom tab bar aman safe-area; `768–1199px`: sidebar ikon saja; `>= 1200px`: sidebar penuh + grid 2 kolom di `Unduh`; nol scroll horizontal. | |
+| **UI-02** | Status koneksi real-time (matikan Wi-Fi, putus Tailscale, tidurkan host) | HP & Desktop | Pil status berubah sesuai keadaan (`Memeriksa...` -> `Offline`/`Host Mati`/`Online`) tanpa kedip (< 1,5s); tab `YouTube` nonaktif saat offline dan pulih otomatis + toast saat online. | |
 | **UI-03** | Mode Gelap, Terang, Otomatis | Desktop & HP | Tema mengikuti OS pada `Otomatis`, dan berubah seketika saat memilih `Terang`/`Gelap`; teks tetap terbaca jelas. | |
 | **UI-04** | Kontras Tinggi Windows & Teks Besar OS | Windows High Contrast + OS Font 150% | Border & teks tetap tegas, tombol tetap `>= 44px`, tidak ada teks terpotong. | |
 | **UI-05** | `prefers-reduced-motion` & `prefers-reduced-transparency` | Aktifkan di OS/DevTools | Tidak ada animasi transisi; elemen kaca berubah solid (`alpha=1`, `blur=0`). | |

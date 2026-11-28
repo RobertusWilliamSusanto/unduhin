@@ -171,6 +171,9 @@ sequenceDiagram
 |---|---|---|---|---|
 | `GET` | `/` | — | Halaman HTML UI lokal (tanpa aset eksternal, CSP ketat) | `500` |
 | `GET` | `/api/health` `[REVISI-F0.3]` | — | `200 OK` `{status: "ok", ffmpeg: bool, deno: bool, internet_reachable: bool}` (tanpa path/info sensitif) | `503` (FFmpeg tidak ada) |
+| `GET` | `/api/status` `[UI-v2]` | Cookie sesi | `200 OK` `{engine: "ok", internet: "up"\|"down"\|"unknown", checked_at, ffmpeg: bool}` (`Cache-Control: no-store`, rate limit per-sesi) | `401`, `429` |
+| `GET` | `/api/system` `[UI-v2]` | Cookie sesi | `200 OK` `{ffmpeg, deno, ytdlp, mode}` (status baca-saja tanpa path) | `401` |
+| `GET` | `/api/jobs` `[UI-v2]` | Cookie sesi | `200 OK` `{jobs: [...]}` (daftar job sesi tanpa URL/path) | `401` |
 | `POST` | `/api/auth/session` `[REVISI-F0.3]` | JSON `{token: string}` + header `X-Unduhin-CSRF: 1` | `200 OK` + `Set-Cookie: unduhin_session=...; HttpOnly; SameSite=Lax` (+ `Secure` jika HTTPS) | `401` (token salah), `403` (Origin/CSRF), `429` (lockout global) |
 | `POST` | `/api/auth/logout` `[REVISI-F0.3]` | Cookie sesi + `X-Unduhin-CSRF: 1` | `200 OK` (hapus cookie & sesi aktif) | `403` |
 | `POST` | `/api/auth/revoke` `[REVISI-F0.3]` | Cookie sesi + `X-Unduhin-CSRF: 1` | `200 OK` (cabut seluruh sesi & rotasi token) | `401`, `403` |

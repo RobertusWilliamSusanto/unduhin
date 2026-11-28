@@ -16,4 +16,7 @@
 7. **Audit UI "Lite Glass" (AU4):**
    - **XSS via judul/nama file:** seluruh metadata dirender via `textContent`; tanpa `innerHTML` atau handler inline.
    - **Efek Kaca & Kontras:** nilai terburuk `--glass-alpha: 0.78` telah diuji otomatis `>= 4.5:1` untuk Light & Dark; `@media (prefers-reduced-transparency: reduce)` dan `@media (prefers-contrast: high)` otomatis mematikan blur/transparansi.
-   - **Storage & SW:** `localStorage` hanya menyimpan `unduhin_lang`, `unduhin_theme`, `unduhin_effect`; tidak pernah token, URL, atau riwayat; `sw.js` hanya cache aset statis versi `v2`.
+   - **Storage & SW:** `localStorage` hanya menyimpan `unduhin_lang`, `unduhin_theme`, `unduhin_effect`; tidak pernah token, URL, atau riwayat; `sw.js` hanya cache aset statis versi `v4`.
+8. **Audit UI v2 & Mode Demo (AU4):**
+   - **Probe Koneksi (`/api/status`):** Jabat tangan TLS singkat ke satu host konstan (`www.youtube.com:443`) dibatasi oleh *active-client gate* (hanya aktif jika ada polling dalam 30 detik), cache `>= 5` detik, histeresis 2x gagal, dan rate limit per-sesi (`30/menit`). SSE sengaja tidak dipakai agar koneksi HTTP tetap sederhana di balik Tailscale Serve.
+   - **Isolasi Mode Demo (`dist-demo/`):** Berkas `demo.html` dan `mock-api.js` terpisah dari `src/unduhin/web/static/`, diuji otomatis agar tidak pernah masuk ke paket produksi, dan memakai banner permanen `"DEMO: simulasi, tanpa unduhan nyata"`.
