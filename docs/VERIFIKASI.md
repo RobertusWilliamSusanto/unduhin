@@ -78,3 +78,15 @@
   - **Forward `Host` header:** Tailscale Serve memutus TLS dan meneruskan header `Host` asli (`<node>.<tailnet>.ts.net`) ke `127.0.0.1` ([Tailscale Serve docs](https://tailscale.com/kb/1312/serve)).
   - **Certificate Transparency (CT):** Sertifikat `*.ts.net` diterbitkan oleh CA publik (Let's Encrypt), sehingga FQDN `<node>.<tailnet>.ts.net` tercatat di **log Certificate Transparency publik** ([Tailscale HTTPS docs](https://tailscale.com/kb/1153/enabling-https)). **Implikasi:** Gunakan nama host yang netral (mis. `media-box`, bukan nama asli/NIK/identitas pribadi).
   - **Koneksi saat internet mati:** Tailscale **tidak dapat diinisialisasi/mulai** tanpa koneksi internet ke *coordination server*. Jika koneksi sudah aktif sebelum internet putus, jalur P2P di LAN yang sama *mungkin* bertahan sementara, namun tidak dijamin ([Tailscale KB](https://tailscale.com/kb/1021/install-windows)) — **PERLU VERIFIKASI** di lapangan (uji putus WAN saat tunnel sudah aktif).
+
+---
+
+## R0 Verifikasi UI v2 & Status Real-Time (`2026-11-29`)
+
+- **Baseline terukur (`feat/ui-v2`):** aset statis `46,337 B` raw / `13,229 B` gzip; `import unduhin.web.app` = `523.5 ms`; `create_app()` = `51.4 ms`; TLS handshake `ssl.create_default_context()` ke `www.youtube.com:443` = `87.6 ms` (berhasil di Windows Python 3.13); `node v24.14.0` tersedia lokal untuk menguji reducer JS.
+- **Browser API & CSS (`[FAKTA terverifikasi]`, diakses `2026-11-29`):**
+  - `navigator.onLine` hanya mendeteksi status antarmuka jaringan lokal, bukan keterjangkauan internet ([MDN navigator.onLine](https://developer.mozilla.org/en-US/docs/Web/API/Navigator/onLine)).
+  - Page Visibility API (`visibilitychange`) menghentikan polling saat tab tersembunyi ([MDN Page Visibility](https://developer.mozilla.org/en-US/docs/Web/API/Page_Visibility_API)).
+  - `AbortController` + `setTimeout` membatalkan `fetch` setelah timeout 4 detik ([MDN AbortController](https://developer.mozilla.org/en-US/docs/Web/API/AbortController)).
+  - `<dialog>` (`.showModal()`/`.close()`), `@container` ([MDN Container Queries](https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_containment/Container_queries)), dan `color-scheme: light dark` + `scrollbar-color` ([MDN scrollbar-color](https://developer.mozilla.org/en-US/docs/Web/CSS/scrollbar-color)) didukung untuk scrollbar gelap/terang.
+- **Vercel Hobby (`[FAKTA terverifikasi]`, diakses `2026-11-29`):** Hanya untuk penggunaan **pribadi / non-komersial** ([Vercel Terms](https://vercel.com/legal/terms)).
