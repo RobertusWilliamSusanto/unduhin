@@ -212,6 +212,18 @@ body {
   margin: 0 auto;
   padding: var(--sp-4) var(--sp-4) calc(84px + env(safe-area-inset-bottom, 0px));
 }
+.app-shell:not(.is-authed) .main-area {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--sp-4);
+}
+.app-shell:not(.is-authed) .toast { width: 100%; max-width: 460px; }
+.app-shell:not(.is-authed) .legal-footer { max-width: 460px; width: 100%; text-align: center; }
+.auth-brand { color: var(--accent); margin: 0 0 var(--sp-2); }
 
 @media (min-width: 768px) {
   .app-shell { flex-direction: row; }
@@ -247,7 +259,7 @@ body {
   }
 }
 
-.auth-wrap { max-width: 480px; margin: var(--sp-6) auto; }
+.auth-wrap { width: 100%; max-width: 460px; margin: 0 0 var(--sp-4); }
 .card.raised {
   background: var(--surface-raised);
   border: 1px solid var(--border);

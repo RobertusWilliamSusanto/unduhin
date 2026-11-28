@@ -27,8 +27,8 @@
     <symbol id="ic-power" viewBox="0 0 24 24"><path d="M12 3v9m5.6-6.6a8 8 0 11-11.2 0" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
   </svg>
 
-  <div class="app-shell">
-    <aside class="app-sidebar glass-surface" aria-label="Navigasi utama">
+  <div id="app-shell" class="app-shell">
+    <aside id="app-sidebar" class="app-sidebar glass-surface hidden" aria-label="Navigasi utama">
       <div class="sidebar-brand">
         <span class="brand-name">unduhin</span>
       </div>
@@ -72,6 +72,7 @@
       <div id="toast-region" class="toast hidden" role="status" aria-live="polite"></div>
 
       <section id="auth-card" class="card raised auth-wrap">
+        <p class="brand-name auth-brand">unduhin</p>
         <h1 id="auth-heading" class="card-title">Hubungkan Sesi</h1>
         <p id="auth-desc" class="muted">Masukkan token sesi yang tampil di komputer utama Anda.</p>
         <form id="auth-form" class="stack">

@@ -367,6 +367,8 @@
     lastDisplayKind = "session_expired";
     if (statusTimer) clearTimeout(statusTimer);
     if (pollTimer) clearInterval(pollTimer);
+    $("app-shell").classList.remove("is-authed");
+    $("app-sidebar").classList.add("hidden");
     $("workspace").classList.add("hidden");
     $("main-nav").classList.add("hidden");
     $("btn-end-session").classList.add("hidden");
@@ -414,6 +416,8 @@
       authenticated = true;
       fetchFails = 0;
       $("token-input").value = "";
+      $("app-shell").classList.add("is-authed");
+      $("app-sidebar").classList.remove("hidden");
       $("auth-card").classList.add("hidden");
       $("workspace").classList.remove("hidden");
       $("main-nav").classList.remove("hidden");
