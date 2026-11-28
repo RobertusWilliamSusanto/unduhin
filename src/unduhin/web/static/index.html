@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0F6B5C">
+  <title>unduhin — Pengunduh &amp; Konverter Media Lokal</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/svg+xml" href="/static/icon.svg">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <main class="container">
+    <header class="header">
+      <div>
+        <h1 class="title">unduhin</h1>
+        <p id="subtitle" class="muted">Pengunduh &amp; konverter media lokal (MP3 / MP4), tanpa iklan &amp; pelacakan.</p>
+      </div>
+      <div class="lang-switch">
+        <button type="button" id="btn-lang-id" class="btn-secondary">ID</button>
+        <button type="button" id="btn-lang-en" class="btn-secondary">EN</button>
+      </div>
+    </header>
+
+    <section id="health-banner" class="banner hidden" role="status" aria-live="polite"></section>
+
+    <section id="auth-card" class="card">
+      <h2 id="auth-heading">Hubungkan Sesi</h2>
+      <p id="auth-desc" class="muted">Masukkan token sesi yang tampil di komputer utama Anda.</p>
+      <form id="auth-form" class="stack">
+        <label for="token-input" id="token-label">Token Sesi</label>
+        <input id="token-input" type="password" autocomplete="off" required placeholder="Tempel token di sini">
+        <button type="submit" id="btn-auth" class="btn-primary">Masuk</button>
+      </form>
+      <p id="auth-error" class="error hidden" role="alert"></p>
+    </section>
+
+    <section id="main-card" class="card hidden">
+      <div class="row-between">
+        <h2 id="download-heading">Unduh dari YouTube</h2>
+        <button type="button" id="btn-logout" class="btn-secondary">Keluar</button>
+      </div>
+
+      <form id="job-form" class="stack">
+        <label for="url-input" id="url-label">Link Video YouTube (https://)</label>
+        <input id="url-input" type="url" inputmode="url" autocomplete="off" required placeholder="https://www.youtube.com/watch?v=...">
+
+        <label for="format-select" id="format-label">Format Output</label>
+        <select id="format-select">
+          <option value="mp3">Audio (MP3)</option>
+          <option value="mp4">Video (MP4)</option>
+        </select>
+
+        <button type="submit" id="btn-submit" class="btn-primary">Mulai Unduh</button>
+      </form>
+
+      <div id="offline-convert-section" class="divider-top">
+        <h2 id="convert-heading">Konversi File Lokal (Mode Offline)</h2>
+        <form id="convert-form" class="stack">
+          <label for="file-input" id="file-label">Pilih file video/audio (maks 500 MiB)</label>
+          <input id="file-input" type="file" accept=".mp4,.mkv,.webm,.mov,.mp3,.wav,.m4a,.ogg,.flac">
+          <label for="convert-format" id="convert-format-label">Format Tujuan</label>
+          <select id="convert-format">
+            <option value="mp3">Audio (MP3)</option>
+            <option value="mp4">Video (MP4)</option>
+          </select>
+          <button type="submit" id="btn-convert" class="btn-primary">Konversi File</button>
+        </form>
+      </div>
+
+      <div id="job-status-box" class="status-box hidden" aria-live="polite">
+        <p id="job-title" class="job-title"></p>
+        <p id="job-state" class="muted"></p>
+        <progress id="job-progress" max="100" value="0"></progress>
+        <div class="actions">
+          <button type="button" id="btn-download" class="btn-primary hidden">Simpan File</button>
+          <button type="button" id="btn-cancel" class="btn-danger hidden">Batalkan</button>
+        </div>
+        <p id="job-error" class="error hidden" role="alert"></p>
+      </div>
+    </section>
+
+    <footer class="legal-footer">
+      <p id="legal-text">Catatan Legal: Gunakan alat ini hanya untuk konten milik sendiri, berlisensi terbuka/Creative Commons, domain publik, atau dengan izin pemilik hak cipta. Pengguna bertanggung jawab penuh atas kepatuhan terhadap syarat layanan platform dan hukum hak cipta setempat.</p>
+    </footer>
+  </main>
+</body>
+</html>

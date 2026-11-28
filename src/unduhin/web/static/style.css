@@ -1,0 +1,105 @@
+:root {
+  --bg: #F6F6F4;
+  --surface: #FFFFFF;
+  --text: #1A1A18;
+  --muted: #55554F;
+  --border: #80807A;
+  --accent: #0F6B5C;
+  --accent-hover: #0B5347;
+  --danger: #B42318;
+  --danger-bg: #FDF2F2;
+  --warn-bg: #FFF8E1;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+.container {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 16px;
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.title { margin: 0; font-size: 1.5rem; }
+.muted { color: var(--muted); font-size: 0.92rem; margin: 4px 0 0; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+
+.stack { display: flex; flex-direction: column; gap: 10px; }
+.row-between { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.lang-switch { display: flex; gap: 6px; }
+.divider-top { border-top: 1px solid var(--border); margin-top: 18px; padding-top: 14px; }
+
+input, select, button {
+  min-height: 44px;
+  font-size: 1rem;
+  font-family: inherit;
+  border-radius: 6px;
+}
+
+input, select {
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+}
+
+button {
+  cursor: pointer;
+  padding: 10px 16px;
+  border: 1px solid transparent;
+  font-weight: 600;
+  min-width: 44px;
+}
+
+.btn-primary { background: var(--accent); color: #FFFFFF; }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-primary:disabled { opacity: 0.55; cursor: not-allowed; }
+.btn-secondary { background: var(--surface); color: var(--text); border-color: var(--border); }
+.btn-danger { background: var(--danger); color: #FFFFFF; }
+
+.banner {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--warn-bg);
+  margin-bottom: 16px;
+}
+
+.status-box { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+.job-title { font-weight: 600; margin: 0 0 4px; word-break: break-word; }
+progress { width: 100%; height: 14px; margin: 8px 0; }
+.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 8px; }
+
+.error {
+  color: var(--danger);
+  background: var(--danger-bg);
+  padding: 8px 10px;
+  border-radius: 6px;
+  margin: 8px 0 0;
+}
+
+.legal-footer { font-size: 0.85rem; color: var(--muted); }
+.hidden { display: none; }

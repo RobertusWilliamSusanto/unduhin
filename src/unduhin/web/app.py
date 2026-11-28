@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
-from fastapi.responses import HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
@@ -26,6 +26,13 @@ from unduhin.web.security import (
     verify_csrf,
 )
 from unduhin.ytdlp_adapter import MediaAdapter
+
+_STATIC_DIR = Path(__file__).resolve().parent / "static"
+_ALLOWED_STATIC_FILES: dict[str, str] = {
+    "style.css": "text/css; charset=utf-8",
+    "app.js": "application/javascript; charset=utf-8",
+    "icon.svg": "image/svg+xml",
+}
 
 
 class AuthSessionRequest(BaseModel):
@@ -76,9 +83,31 @@ def create_app(
     def _require_csrf_json(request: Request) -> None:
         verify_csrf(request, cfg.allowed_origins, require_json=True)
 
-    @app.get("/", response_class=HTMLResponse)
-    def index() -> HTMLResponse:
-        return HTMLResponse("<!doctype html><html><body><h1>unduhin</h1></body></html>")
+    @app.get("/")
+    def index() -> FileResponse:
+        return FileResponse(_STATIC_DIR / "index.html", media_type="text/html; charset=utf-8")
+
+    @app.get("/manifest.json")
+    def manifest() -> FileResponse:
+        return FileResponse(
+            _STATIC_DIR / "manifest.json",
+            media_type="application/manifest+json; charset=utf-8",
+        )
+
+    @app.get("/sw.js")
+    def service_worker() -> FileResponse:
+        return FileResponse(
+            _STATIC_DIR / "sw.js",
+            media_type="application/javascript; charset=utf-8",
+            headers={"Cache-Control": "no-cache"},
+        )
+
+    @app.get("/static/{filename}")
+    def static_asset(filename: str) -> FileResponse:
+        media_type = _ALLOWED_STATIC_FILES.get(filename)
+        if media_type is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+        return FileResponse(_STATIC_DIR / filename, media_type=media_type)
 
     @app.get("/api/health")
     def health() -> JSONResponse:
