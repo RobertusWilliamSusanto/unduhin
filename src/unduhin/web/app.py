@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import socket
 import tempfile
+import time
 from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Annotated, Literal
@@ -303,6 +304,10 @@ def create_app(
         rec = jobs.get_job(job_id)
         if rec is None:
             raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail={"code": "NOT_FOUND"})
+        ttl_remaining: int | None = None
+        if rec.status is JobStatus.DONE and rec.completed_at is not None:
+            rem = max(0.0, jobs._download_ttl - (time.monotonic() - rec.completed_at))
+            ttl_remaining = int(rem)
         return {
             "job_id": rec.job_id,
             "status": rec.status.value,
@@ -310,6 +315,7 @@ def create_app(
             "title_safe": rec.title_safe,
             "error_code": rec.error_code,
             "error_message": rec.error_message,
+            "ttl_remaining_seconds": ttl_remaining,
         }
 
     @app.post("/api/jobs/{job_id}/cancel")
