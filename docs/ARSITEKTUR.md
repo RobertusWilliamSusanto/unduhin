@@ -522,10 +522,11 @@ Semua komponen aplikasi, infrastruktur pendukung, dan dependensi **wajib gratis 
 
 ## 20. UI Mobile & PWA `[REVISI-F0.2]`
 
-### 20.1 Persyaratan Mobile-First
-- Tata letak **satu kolom** responsif, tanpa scroll horizontal.
-- Target sentuh (*touch target*) tombol dan input minimal `44x44 px` agar nyaman di jari.
-- Semua aset (HTML, CSS, JS, ikon SVG, `manifest.json`, `sw.js`) **disajikan langsung oleh engine lokal (*same-origin*)**, tanpa CDN atau font eksternal.
+### 20.1 Persyaratan Mobile-First (`[REVISI-F0.3 + Lite Glass]`)
+- Tata letak **satu kolom** responsif (desktop terpusat maks `680px`, mobile bottom-sheet `dvh` + `env(safe-area-inset-*)`), tanpa scroll horizontal.
+- Target sentuh (*touch target*) tombol dan input minimal `44x44 px`, font input `>= 16px` untuk mencegah auto-zoom iOS.
+- Sistem permukaan 3 level (*Lite Glass*): maksimal 3 elemen `backdrop-filter` bersamaan (header sticky, job sheet, dialog konfirmasi) dengan opsi intensitas `off`/`soft`/`full`, mode `auto`/`light`/`dark`, dan kontras WCAG 2.2 AA (`>= 4.5:1`).
+- Semua aset (HTML, CSS, JS, ikon SVG, `manifest.json`, `sw.js`) **disajikan langsung oleh engine lokal (*same-origin*)**, tanpa CDN, web font, atau skrip eksternal.
 
 ### 20.2 Manifest, Service Worker & Syarat Secure Context
 - `[FAKTA terverifikasi]` (diakses `2026-11-29`, [MDN Secure Contexts](https://developer.mozilla.org/en-US/docs/Web/Security/Secure_Contexts)): **Chrome (Desktop/Android)**, **Safari (iOS/macOS)**, dan **Firefox (Desktop/Android)** mewajibkan **Secure Context** (`https://...` atau `http://localhost` / `http://127.0.0.1`) untuk mendaftarkan Service Worker dan instalasi PWA.

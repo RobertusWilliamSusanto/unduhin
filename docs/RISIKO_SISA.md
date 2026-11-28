@@ -12,4 +12,8 @@
 5. **Lisensi Bundling FFmpeg (`PERLU VERIFIKASI` jika dibundel):**
    - Saat ini `unduhin` hanya memanggil `ffmpeg` eksternal (`subprocess`, `shell=False`). Jika kelak biner FFmpeg statis (`--enable-gpl`) dibundel dalam installer distribusi, kewajiban lisensi GPL/LGPL harus diverifikasi terlebih dahulu.
 6. **Smoke Test Media Nyata & Uji Browser Nyata:**
-   - Sesuai mandat, tidak ada unduhan YouTube nyata yang dijalankan oleh agent; jalankan **W01–W05** di `docs/MANUAL_TEST.md` secara manual.
+   - Sesuai mandat, tidak ada unduhan YouTube nyata yang dijalankan oleh agent; jalankan **W01–W05** di `docs/MANUAL_TEST.md` dan checklist UI di `docs/MANUAL_UI_CHECK.md` secara manual.
+7. **Audit UI "Lite Glass" (AU4):**
+   - **XSS via judul/nama file:** seluruh metadata dirender via `textContent`; tanpa `innerHTML` atau handler inline.
+   - **Efek Kaca & Kontras:** nilai terburuk `--glass-alpha: 0.78` telah diuji otomatis `>= 4.5:1` untuk Light & Dark; `@media (prefers-reduced-transparency: reduce)` dan `@media (prefers-contrast: high)` otomatis mematikan blur/transparansi.
+   - **Storage & SW:** `localStorage` hanya menyimpan `unduhin_lang`, `unduhin_theme`, `unduhin_effect`; tidak pernah token, URL, atau riwayat; `sw.js` hanya cache aset statis versi `v2`.
