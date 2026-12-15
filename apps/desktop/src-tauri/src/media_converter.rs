@@ -368,7 +368,13 @@ async fn execute_media_convert(
         .await
         .map_err(|e| format!("Gagal membuat folder staging: {e}"))?;
 
-    emit_convert_progress(app, "probing", None, "Memeriksa durasi dan codec file...", None);
+    emit_convert_progress(
+        app,
+        "probing",
+        None,
+        "Memeriksa durasi dan codec file...",
+        None,
+    );
     let probe = probe_media(ffprobe_exe, source, job, cancelled).await?;
 
     let mut args = vec![
@@ -602,8 +608,14 @@ mod tests {
 
     #[test]
     fn parses_ffmpeg_progress_and_computes_percent() {
-        assert_eq!(parse_ffmpeg_progress_us("out_time_us=15000000"), Some(15_000_000));
-        assert_eq!(parse_ffmpeg_progress_us("out_time_ms=5000000"), Some(5_000_000));
+        assert_eq!(
+            parse_ffmpeg_progress_us("out_time_us=15000000"),
+            Some(15_000_000)
+        );
+        assert_eq!(
+            parse_ffmpeg_progress_us("out_time_ms=5000000"),
+            Some(5_000_000)
+        );
         assert_eq!(parse_ffmpeg_progress_us("out_time_us=N/A"), None);
         assert_eq!(parse_ffmpeg_progress_us("frame=120"), None);
 

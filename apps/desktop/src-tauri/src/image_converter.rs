@@ -292,12 +292,8 @@ fn merge_images_to_pdf(sources: &[PathBuf], dest_dir: &Path) -> Result<PathBuf, 
         format!("{first_stem}_gabungan")
     };
 
-    let dest = resolve_unique_destination_with_allowed(
-        dest_dir,
-        &stem,
-        "pdf",
-        ALLOWED_IMAGE_OUTPUT_EXTS,
-    )?;
+    let dest =
+        resolve_unique_destination_with_allowed(dest_dir, &stem, "pdf", ALLOWED_IMAGE_OUTPUT_EXTS)?;
     fs::write(&dest, pdf.finish()).map_err(|e| format!("Gagal menulis file PDF: {e}"))?;
     Ok(dest)
 }
@@ -418,7 +414,10 @@ mod tests {
         create_sample_png(&p2, 240, 120);
 
         let pdf1 = merge_images_to_pdf(&[p1.clone(), p2.clone()], &dir).unwrap();
-        assert_eq!(pdf1.file_name().unwrap().to_str().unwrap(), "page1_gabungan.pdf");
+        assert_eq!(
+            pdf1.file_name().unwrap().to_str().unwrap(),
+            "page1_gabungan.pdf"
+        );
 
         let bytes = fs::read(&pdf1).unwrap();
         assert!(bytes.starts_with(b"%PDF-"));
