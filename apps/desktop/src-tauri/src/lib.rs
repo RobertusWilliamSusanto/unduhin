@@ -5,7 +5,10 @@ mod media_converter;
 mod validator;
 
 use downloader::{cancel_active_download, run_download, DownloadFormat, DownloadState};
-use engine::{get_engine_status, update_all_engines, EngineStatus, EngineUpdateState};
+use engine::{
+    check_for_engine_updates, get_engine_status, update_all_engines, EngineScope, EngineStatus,
+    EngineUpdateCheck, EngineUpdateState,
+};
 use image_converter::{run_convert_images, ImageOutputFormat};
 use media_converter::{
     cancel_active_media_convert, inspect_local_files_info, run_media_convert, LocalFileInfo,
@@ -19,11 +22,17 @@ fn check_engine_status(app: AppHandle) -> Result<EngineStatus, String> {
 }
 
 #[tauri::command]
+async fn check_engine_updates(app: AppHandle) -> Result<EngineUpdateCheck, String> {
+    check_for_engine_updates(&app).await
+}
+
+#[tauri::command]
 async fn update_engines(
     app: AppHandle,
     state: State<'_, EngineUpdateState>,
+    scope: Option<EngineScope>,
 ) -> Result<EngineStatus, String> {
-    update_all_engines(&app, &state).await
+    update_all_engines(&app, &state, scope.unwrap_or(EngineScope::Youtube)).await
 }
 
 #[tauri::command]
@@ -79,6 +88,7 @@ pub fn run() {
         .manage(MediaConvertState::default())
         .invoke_handler(tauri::generate_handler![
             check_engine_status,
+            check_engine_updates,
             update_engines,
             start_download,
             cancel_download,

@@ -11,6 +11,16 @@ export interface LocalFileInfo {
   size_bytes: number;
 }
 
+export interface EngineSetupProgress {
+  component: string;
+  stage: string;
+  downloaded_bytes: number;
+  total_bytes: number | null;
+  step_index: number;
+  total_steps: number;
+  message: string;
+}
+
 interface MediaConvertProgress {
   stage: string;
   percent: number | null;
@@ -19,7 +29,11 @@ interface MediaConvertProgress {
 }
 
 interface MediaConvertTabProps {
-  engineReady: boolean;
+  mediaReady: boolean;
+  engineUpdating: boolean;
+  engineProgress: EngineSetupProgress | null;
+  engineError: string | null;
+  onInstallMedia: () => void;
   formatBytes: (bytes: number) => string;
 }
 
@@ -30,7 +44,14 @@ const MEDIA_FORMATS: { value: MediaFormat; label: string }[] = [
   { value: "mp4", label: "MP4 (H.264/AAC)" },
 ];
 
-export function MediaConvertTab({ engineReady, formatBytes }: MediaConvertTabProps) {
+export function MediaConvertTab({
+  mediaReady,
+  engineUpdating,
+  engineProgress,
+  engineError,
+  onInstallMedia,
+  formatBytes,
+}: MediaConvertTabProps) {
   const [selectedFile, setSelectedFile] = useState<LocalFileInfo | null>(null);
   const [format, setFormat] = useState<MediaFormat>("mp3");
   const [converting, setConverting] = useState(false);
@@ -82,7 +103,7 @@ export function MediaConvertTab({ engineReady, formatBytes }: MediaConvertTabPro
   }
 
   async function handleConvert() {
-    if (!selectedFile || converting || !engineReady) return;
+    if (!selectedFile || converting || !mediaReady) return;
     setConverting(true);
     setError(null);
     setSavedPath(null);
@@ -119,6 +140,11 @@ export function MediaConvertTab({ engineReady, formatBytes }: MediaConvertTabPro
       ? Math.round(progress.percent)
       : null;
 
+  const setupPct =
+    engineProgress?.total_bytes && engineProgress.total_bytes > 0
+      ? Math.min(100, Math.round((engineProgress.downloaded_bytes / engineProgress.total_bytes) * 100))
+      : null;
+
   return (
     <section className="card main-card">
       <div className="panel-head">
@@ -132,10 +158,55 @@ export function MediaConvertTab({ engineReady, formatBytes }: MediaConvertTabPro
         <span className="offline-badge">100% Offline</span>
       </div>
 
-      {!engineReady && (
-        <div className="alert-warn">
-          FFmpeg &amp; FFprobe sedang disiapkan atau belum tersedia. Selesaikan setup di bagian atas
-          terlebih dahulu.
+      {!mediaReady && (
+        <div className="setup-inline">
+          <div className="setup-head">
+            <strong>FFmpeg (LGPL Shared ~79 MB) diperlukan untuk fitur ini</strong>
+            {engineUpdating && engineProgress && (
+              <span className="muted-mono">
+                Langkah {engineProgress.step_index}/{engineProgress.total_steps} &middot;{" "}
+                {engineProgress.component}
+              </span>
+            )}
+          </div>
+          <p className="setup-desc">
+            Hanya mengunduh <code>ffmpeg.exe</code>, <code>ffprobe.exe</code>, dan pustaka DLL
+            resmi (diverifikasi SHA-256).
+          </p>
+          {engineUpdating ? (
+            <>
+              <div className="progress-track">
+                <div
+                  className={`progress-fill ${setupPct === null ? "progress-indeterminate" : ""}`}
+                  style={setupPct !== null ? { width: `${setupPct}%` } : undefined}
+                />
+              </div>
+              <div className="progress-meta">
+                <span>{engineProgress?.message ?? "Menghubungi server rilis resmi..."}</span>
+                <span className="muted-mono">
+                  {engineProgress?.downloaded_bytes
+                    ? engineProgress.total_bytes
+                      ? `${formatBytes(engineProgress.downloaded_bytes)} / ${formatBytes(engineProgress.total_bytes)} (${setupPct ?? 0}%)`
+                      : formatBytes(engineProgress.downloaded_bytes)
+                    : ""}
+                </span>
+              </div>
+            </>
+          ) : (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={onInstallMedia}
+              disabled={engineUpdating}
+            >
+              Pasang FFmpeg (~79 MB)
+            </button>
+          )}
+          {engineError && (
+            <div className="alert-error">
+              <p>{engineError}</p>
+            </div>
+          )}
         </div>
       )}
 
@@ -187,7 +258,7 @@ export function MediaConvertTab({ engineReady, formatBytes }: MediaConvertTabPro
             type="button"
             className="btn-primary"
             onClick={() => void handleConvert()}
-            disabled={!engineReady || !selectedFile || converting}
+            disabled={!mediaReady || !selectedFile || converting || engineUpdating}
           >
             {converting ? "Mengonversi..." : `Konversi ke ${format.toUpperCase()}`}
           </button>

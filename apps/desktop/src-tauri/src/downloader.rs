@@ -10,7 +10,7 @@ use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
-use crate::engine::{resolve_engine_paths, EnginePaths};
+use crate::engine::{get_engine_status, resolve_engine_paths, EnginePaths};
 use crate::validator::{resolve_unique_destination, validate_youtube_url};
 
 #[cfg(windows)]
@@ -395,14 +395,11 @@ pub async fn run_download(
     format: DownloadFormat,
 ) -> Result<String, String> {
     let clean_url = validate_youtube_url(&raw_url)?;
-    let paths = resolve_engine_paths(app)?;
-    if !paths.yt_dlp.is_file()
-        || !paths.ffmpeg.is_file()
-        || !paths.ffprobe.is_file()
-        || !paths.deno.is_file()
-    {
-        return Err("Engine belum siap. Tunggu setup selesai atau klik Update Engine.".to_string());
+    let engine_status = get_engine_status(app)?;
+    if !engine_status.youtube_ready {
+        return Err("Engine YouTube belum lengkap. Pasang engine terlebih dahulu.".to_string());
     }
+    let paths = resolve_engine_paths(app)?;
 
     let cancelled = Arc::new(AtomicBool::new(false));
     let job = Arc::new(JobObject::new()?);

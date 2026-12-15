@@ -3,13 +3,16 @@ import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { ImageConvertTab } from "./ImageConvertTab";
 import { LicenseModal } from "./LicenseModal";
-import { MediaConvertTab } from "./MediaConvertTab";
+import { type EngineSetupProgress, MediaConvertTab } from "./MediaConvertTab";
 
 type DownloadFormat = "mp3" | "mp4";
 type ActiveTab = "download" | "media" | "image";
+type EngineScope = "media" | "youtube" | "installed";
 
 interface EngineStatus {
   ready: boolean;
+  media_ready: boolean;
+  youtube_ready: boolean;
   yt_dlp: boolean;
   ffmpeg: boolean;
   ffprobe: boolean;
@@ -17,14 +20,11 @@ interface EngineStatus {
   bin_dir: string;
 }
 
-interface EngineSetupProgress {
-  component: string;
-  stage: string;
-  downloaded_bytes: number;
-  total_bytes: number | null;
-  step_index: number;
-  total_steps: number;
-  message: string;
+interface EngineUpdateCheck {
+  has_installed_engines: boolean;
+  up_to_date: boolean;
+  outdated_components: string[];
+  checked_components: string[];
 }
 
 interface DownloadProgress {
@@ -51,6 +51,8 @@ export default function App() {
   const [engineUpdating, setEngineUpdating] = useState(false);
   const [engineProgress, setEngineProgress] = useState<EngineSetupProgress | null>(null);
   const [engineError, setEngineError] = useState<string | null>(null);
+  const [checkingUpdates, setCheckingUpdates] = useState(false);
+  const [updateCheck, setUpdateCheck] = useState<EngineUpdateCheck | null>(null);
 
   const [downloading, setDownloading] = useState(false);
   const [downloadProgress, setDownloadProgress] = useState<DownloadProgress | null>(null);
@@ -58,18 +60,39 @@ export default function App() {
   const [savedPath, setSavedPath] = useState<string | null>(null);
   const [showLicenses, setShowLicenses] = useState(false);
 
-  const runEngineUpdate = useCallback(async () => {
+  const runEngineInstall = useCallback(async (scope: EngineScope) => {
     setEngineUpdating(true);
     setEngineError(null);
+    setEngineProgress(null);
     try {
-      const next = await invoke<EngineStatus>("update_engines");
+      const next = await invoke<EngineStatus>("update_engines", { scope });
       setEngineStatus(next);
+      setUpdateCheck({
+        has_installed_engines: next.media_ready || next.yt_dlp || next.deno,
+        up_to_date: true,
+        outdated_components: [],
+        checked_components: [],
+      });
     } catch (err) {
       setEngineError(typeof err === "string" ? err : String(err));
     } finally {
       setEngineUpdating(false);
     }
   }, []);
+
+  const handleCheckUpdates = useCallback(async () => {
+    if (checkingUpdates || engineUpdating) return;
+    setCheckingUpdates(true);
+    setEngineError(null);
+    try {
+      const result = await invoke<EngineUpdateCheck>("check_engine_updates");
+      setUpdateCheck(result);
+    } catch (err) {
+      setEngineError(typeof err === "string" ? err : String(err));
+    } finally {
+      setCheckingUpdates(false);
+    }
+  }, [checkingUpdates, engineUpdating]);
 
   useEffect(() => {
     let active = true;
@@ -86,11 +109,7 @@ export default function App() {
 
       try {
         const status = await invoke<EngineStatus>("check_engine_status");
-        if (!active) return;
-        setEngineStatus(status);
-        if (!status.ready) {
-          await runEngineUpdate();
-        }
+        if (active) setEngineStatus(status);
       } catch (err) {
         if (active) {
           setEngineError(typeof err === "string" ? err : String(err));
@@ -104,11 +123,11 @@ export default function App() {
       unlistenEngine?.();
       unlistenDownload?.();
     };
-  }, [runEngineUpdate]);
+  }, []);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
-    if (!url.trim() || downloading || engineUpdating || !engineStatus?.ready) return;
+    if (!url.trim() || downloading || engineUpdating || !engineStatus?.youtube_ready) return;
 
     setDownloading(true);
     setDownloadError(null);
@@ -150,9 +169,32 @@ export default function App() {
       ? Math.round(downloadProgress.percent)
       : null;
 
-  const canDownload =
-    Boolean(engineStatus?.ready) && !engineUpdating && !downloading && url.trim().length > 0;
-  const ffmpegReady = Boolean(engineStatus?.ffmpeg && engineStatus?.ffprobe);
+  const mediaReady = Boolean(engineStatus?.media_ready);
+  const youtubeReady = Boolean(engineStatus?.youtube_ready);
+  const hasAnyInstalled = Boolean(
+    engineStatus && (engineStatus.yt_dlp || engineStatus.deno || engineStatus.ffmpeg)
+  );
+  const hasOutdated = Boolean(updateCheck && !updateCheck.up_to_date && updateCheck.outdated_components.length > 0);
+  const isUpToDate = Boolean(updateCheck?.has_installed_engines && updateCheck.up_to_date);
+
+  const canDownload = youtubeReady && !engineUpdating && !downloading && url.trim().length > 0;
+
+  let statusText = "Engine Opsional";
+  let statusClass = "status-pending";
+  if (engineUpdating) {
+    statusText = "Mengunduh Engine...";
+  } else if (checkingUpdates) {
+    statusText = "Memeriksa...";
+  } else if (isUpToDate) {
+    statusText = "Sudah Terbaru";
+    statusClass = "status-ready";
+  } else if (youtubeReady) {
+    statusText = "Engine Siap";
+    statusClass = "status-ready";
+  } else if (mediaReady) {
+    statusText = "FFmpeg Siap";
+    statusClass = "status-ready";
+  }
 
   return (
     <main className="app-shell">
@@ -163,23 +205,26 @@ export default function App() {
         </div>
 
         <div className="topbar-actions">
-          <span
-            className={`status-pill ${engineStatus?.ready ? "status-ready" : "status-pending"}`}
-          >
-            {engineUpdating
-              ? "Menyiapkan Engine..."
-              : engineStatus?.ready
-                ? "Engine Siap"
-                : "Setup Diperlukan"}
-          </span>
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => void runEngineUpdate()}
-            disabled={engineUpdating || downloading}
-          >
-            {engineUpdating ? "Mengunduh..." : "Update Engine"}
-          </button>
+          <span className={`status-pill ${statusClass}`}>{statusText}</span>
+          {hasOutdated ? (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void runEngineInstall("installed")}
+              disabled={engineUpdating || downloading}
+            >
+              Update ({updateCheck?.outdated_components.join(", ")})
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn-secondary"
+              onClick={() => void handleCheckUpdates()}
+              disabled={!hasAnyInstalled || checkingUpdates || engineUpdating || downloading || isUpToDate}
+            >
+              {isUpToDate ? "Sudah Terbaru" : checkingUpdates ? "Memeriksa..." : "Cek Update"}
+            </button>
+          )}
           <button type="button" className="btn-ghost" onClick={() => setShowLicenses(true)}>
             Tentang &amp; Lisensi
           </button>
@@ -216,14 +261,10 @@ export default function App() {
         </button>
       </nav>
 
-      {(engineUpdating || !engineStatus?.ready || engineError) && (
+      {engineUpdating && hasAnyInstalled && (
         <section className="card setup-card" aria-live="polite">
           <div className="setup-head">
-            <strong>
-              {engineStatus?.ready
-                ? "Memperbarui Komponen Engine"
-                : "Setup Awal Engine Lokal (~248 MB)"}
-            </strong>
+            <strong>Memperbarui Komponen Engine</strong>
             {engineProgress && (
               <span className="muted-mono">
                 Langkah {engineProgress.step_index}/{engineProgress.total_steps} &middot;{" "}
@@ -231,50 +272,91 @@ export default function App() {
               </span>
             )}
           </div>
-          <p className="setup-desc">
-            Mengunduh biner resmi <code>yt-dlp</code>, <code>Deno</code>, dan{" "}
-            <code>FFmpeg (LGPL)</code> beserta verifikasi SHA-256 ke folder data lokal Anda.
-          </p>
-
-          {engineUpdating && (
-            <>
-              <div className="progress-track">
-                <div
-                  className={`progress-fill ${setupPercent === null ? "progress-indeterminate" : ""}`}
-                  style={setupPercent !== null ? { width: `${setupPercent}%` } : undefined}
-                />
-              </div>
-              <div className="progress-meta">
-                <span>{engineProgress?.message ?? "Menghubungi server rilis resmi..."}</span>
-                <span className="muted-mono">
-                  {engineProgress?.downloaded_bytes
-                    ? engineProgress.total_bytes
-                      ? `${formatSize(engineProgress.downloaded_bytes)} / ${formatSize(engineProgress.total_bytes)} (${setupPercent ?? 0}%)`
-                      : formatSize(engineProgress.downloaded_bytes)
-                    : ""}
-                </span>
-              </div>
-            </>
-          )}
-
-          {engineError && (
-            <div className="alert-error">
-              <p>{engineError}</p>
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={() => void runEngineUpdate()}
-                disabled={engineUpdating}
-              >
-                Coba Unduh Engine Lagi
-              </button>
-            </div>
-          )}
+          <div className="progress-track">
+            <div
+              className={`progress-fill ${setupPercent === null ? "progress-indeterminate" : ""}`}
+              style={setupPercent !== null ? { width: `${setupPercent}%` } : undefined}
+            />
+          </div>
+          <div className="progress-meta">
+            <span>{engineProgress?.message ?? "Memeriksa versi terbaru..."}</span>
+            <span className="muted-mono">
+              {engineProgress?.downloaded_bytes
+                ? engineProgress.total_bytes
+                  ? `${formatSize(engineProgress.downloaded_bytes)} / ${formatSize(engineProgress.total_bytes)} (${setupPercent ?? 0}%)`
+                  : formatSize(engineProgress.downloaded_bytes)
+                : ""}
+            </span>
+          </div>
         </section>
+      )}
+
+      {engineError && activeTab !== "image" && youtubeReady && (
+        <div className="alert-error">
+          <p>{engineError}</p>
+        </div>
       )}
 
       <div hidden={activeTab !== "download"}>
         <section className="card main-card">
+          {!youtubeReady && (
+            <div className="setup-inline" aria-live="polite">
+              <div className="setup-head">
+                <strong>
+                  {mediaReady
+                    ? "Pasang yt-dlp & Deno (~68 MB) untuk Unduh YouTube"
+                    : "Engine YouTube belum terpasang (~147 MB)"}
+                </strong>
+                {engineUpdating && engineProgress && (
+                  <span className="muted-mono">
+                    Langkah {engineProgress.step_index}/{engineProgress.total_steps} &middot;{" "}
+                    {engineProgress.component}
+                  </span>
+                )}
+              </div>
+              <p className="setup-desc">
+                Mengunduh biner resmi <code>yt-dlp</code>, <code>Deno</code>, dan{" "}
+                <code>FFmpeg (LGPL)</code> dengan verifikasi SHA-256 hanya saat fitur ini dipakai.
+              </p>
+
+              {engineUpdating ? (
+                <>
+                  <div className="progress-track">
+                    <div
+                      className={`progress-fill ${setupPercent === null ? "progress-indeterminate" : ""}`}
+                      style={setupPercent !== null ? { width: `${setupPercent}%` } : undefined}
+                    />
+                  </div>
+                  <div className="progress-meta">
+                    <span>{engineProgress?.message ?? "Menghubungi server rilis resmi..."}</span>
+                    <span className="muted-mono">
+                      {engineProgress?.downloaded_bytes
+                        ? engineProgress.total_bytes
+                          ? `${formatSize(engineProgress.downloaded_bytes)} / ${formatSize(engineProgress.total_bytes)} (${setupPercent ?? 0}%)`
+                          : formatSize(engineProgress.downloaded_bytes)
+                        : ""}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => void runEngineInstall("youtube")}
+                  disabled={engineUpdating}
+                >
+                  {mediaReady ? "Pasang yt-dlp & Deno (~68 MB)" : "Pasang Engine YouTube (~147 MB)"}
+                </button>
+              )}
+
+              {engineError && (
+                <div className="alert-error">
+                  <p>{engineError}</p>
+                </div>
+              )}
+            </div>
+          )}
+
           <form onSubmit={handleSubmit} className="download-form">
             <label htmlFor="yt-url" className="field-label">
               Tautan Video YouTube
@@ -371,7 +453,14 @@ export default function App() {
       </div>
 
       <div hidden={activeTab !== "media"}>
-        <MediaConvertTab engineReady={ffmpegReady} formatBytes={formatSize} />
+        <MediaConvertTab
+          mediaReady={mediaReady}
+          engineUpdating={engineUpdating}
+          engineProgress={engineProgress}
+          engineError={engineError}
+          onInstallMedia={() => void runEngineInstall("media")}
+          formatBytes={formatSize}
+        />
       </div>
 
       <div hidden={activeTab !== "image"}>

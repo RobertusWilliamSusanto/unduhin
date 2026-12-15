@@ -9,7 +9,7 @@ To comply with open-source licensing and keep the Windows installer clean, `undu
 | Component | License | Source / Attribution |
 |---|---|---|
 | **yt-dlp** | The Unlicense | https://github.com/yt-dlp/yt-dlp |
-| **FFmpeg** (`BtbN/FFmpeg-Builds` Windows LGPL build) | GNU Lesser General Public License (LGPL) v2.1 or later | https://github.com/BtbN/FFmpeg-Builds |
+| **FFmpeg** (`BtbN/FFmpeg-Builds` `win64-lgpl-shared`) | GNU Lesser General Public License (LGPL) v2.1 or later | https://github.com/BtbN/FFmpeg-Builds |
 | **Deno** | MIT License | https://github.com/denoland/deno |
 
 ## Desktop Framework & Bundled Libraries

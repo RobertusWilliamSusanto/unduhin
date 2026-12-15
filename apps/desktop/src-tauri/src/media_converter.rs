@@ -12,7 +12,7 @@ use crate::downloader::{
     attach_child_to_job, cleanup_staging_with_retry, configure_command, move_to_downloads,
     JobObject,
 };
-use crate::engine::resolve_engine_paths;
+use crate::engine::{get_engine_status, resolve_engine_paths};
 use crate::validator::resolve_unique_destination_with_allowed;
 
 const ALLOWED_MEDIA_INPUT_EXTS: &[&str] = &[
@@ -292,13 +292,14 @@ pub async fn run_media_convert(
     format: MediaOutputFormat,
 ) -> Result<String, String> {
     let source = validate_media_input(&input_path)?;
-    let paths = resolve_engine_paths(app)?;
-    if !paths.ffmpeg.is_file() || !paths.ffprobe.is_file() {
+    let engine_status = get_engine_status(app)?;
+    if !engine_status.media_ready {
         return Err(
-            "FFmpeg dan FFprobe belum tersedia. Selesaikan Setup Engine di tab Unduh URL dahulu."
+            "FFmpeg dan pustaka DLL belum tersedia. Pasang FFmpeg di tab Konversi Media dahulu."
                 .to_string(),
         );
     }
+    let paths = resolve_engine_paths(app)?;
 
     let cancelled = Arc::new(AtomicBool::new(false));
     let job = Arc::new(JobObject::new()?);

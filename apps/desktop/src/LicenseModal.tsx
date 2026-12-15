@@ -25,9 +25,9 @@ const COMPONENTS = [
     url: "https://github.com/yt-dlp/yt-dlp",
   },
   {
-    name: "FFmpeg (BtbN LGPL Windows Build)",
+    name: "FFmpeg (BtbN LGPL Shared Build)",
     license: "LGPL v2.1+",
-    note: "Build LGPL resmi diunduh terpisah ke folder data lokal pengguna dan diverifikasi SHA-256; biner statis FFmpeg tidak dibundel di dalam installer.",
+    note: "Build LGPL shared resmi (ffmpeg.exe, ffprobe.exe, dan DLL) diunduh terpisah ke folder data lokal pengguna dan diverifikasi SHA-256; tidak dibundel di installer.",
     url: "https://github.com/BtbN/FFmpeg-Builds",
   },
   {

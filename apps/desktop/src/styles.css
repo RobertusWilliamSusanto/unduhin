@@ -557,3 +557,11 @@ code {
 .btn-icon-remove:hover:not(:disabled) {
   color: var(--danger);
 }
+
+.setup-inline {
+  background: var(--bg);
+  border: 1px solid rgba(16, 185, 129, 0.35);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 16px;
+}
