@@ -1,0 +1,94 @@
+import { useEffect } from "react";
+
+interface LicenseModalProps {
+  open: boolean;
+  onClose: () => void;
+}
+
+const COMPONENTS = [
+  {
+    name: "unduhin",
+    license: "MIT License",
+    note: "Aplikasi desktop pengunduh media YouTube lokal (MP3/MP4) tanpa iklan dan tanpa pelacakan.",
+    url: "https://github.com/RobertusWilliamSusanto/unduhin",
+  },
+  {
+    name: "Tauri v2",
+    license: "MIT / Apache-2.0",
+    note: "Kerangka aplikasi desktop ringan berbasis Rust dan WebView sistem.",
+    url: "https://tauri.app",
+  },
+  {
+    name: "yt-dlp",
+    license: "The Unlicense",
+    note: "Diunduh langsung dari rilis resmi GitHub ke folder data lokal pengguna (tidak dibundel di installer).",
+    url: "https://github.com/yt-dlp/yt-dlp",
+  },
+  {
+    name: "FFmpeg (BtbN LGPL Windows Build)",
+    license: "LGPL v2.1+",
+    note: "Build LGPL resmi diunduh terpisah ke folder data lokal pengguna dan diverifikasi SHA-256; biner statis FFmpeg tidak dibundel di dalam installer.",
+    url: "https://github.com/BtbN/FFmpeg-Builds",
+  },
+  {
+    name: "Deno",
+    license: "MIT License",
+    note: "Runtime JavaScript aman untuk membantu yt-dlp menyelesaikan tantangan JS YouTube. Diunduh terpisah saat setup awal.",
+    url: "https://github.com/denoland/deno",
+  },
+];
+
+export function LicenseModal({ open, onClose }: LicenseModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [open, onClose]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="license-modal-title"
+      onClick={onClose}
+    >
+      <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <div>
+            <h2 id="license-modal-title">Tentang &amp; Lisensi Terbuka</h2>
+            <p className="modal-subtitle">
+              unduhin v0.1.0 &middot; 100% gratis, lokal, tanpa telemetri
+            </p>
+          </div>
+          <button
+            type="button"
+            className="btn-ghost"
+            onClick={onClose}
+            aria-label="Tutup modal lisensi"
+          >
+            Tutup
+          </button>
+        </div>
+
+        <div className="license-list">
+          {COMPONENTS.map((item) => (
+            <article key={item.name} className="license-item">
+              <div className="license-item-head">
+                <strong>{item.name}</strong>
+                <span className="license-badge">{item.license}</span>
+              </div>
+              <p>{item.note}</p>
+              <code className="license-url">{item.url}</code>
+            </article>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

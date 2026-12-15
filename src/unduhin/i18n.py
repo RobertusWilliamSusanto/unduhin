@@ -394,21 +394,22 @@ def normalize_locale(raw_locale: str | None) -> SupportedLang | None:
 
 def _detect_windows_ui_locale() -> SupportedLang | None:
     """Detect user UI language on Windows via Kernel32 LCID when available."""
-    if sys.platform != "win32":
-        return None
-    windll = getattr(ctypes, "windll", None)
-    if windll is None:
-        return None
-    try:
-        lcid = int(windll.kernel32.GetUserDefaultUILanguage())
-    except (AttributeError, OSError, ValueError):
-        return None
-
-    # Primary language ID 0x21 corresponds to Indonesian (LANG_INDONESIAN)
-    if (lcid & 0x3FF) == 0x21:
-        return "id"
-    mapped = locale.windows_locale.get(lcid)
-    return normalize_locale(mapped)
+    result: SupportedLang | None = None
+    if sys.platform == "win32":
+        windll = getattr(ctypes, "windll", None)
+        if windll is not None:
+            lcid: int | None = None
+            try:
+                lcid = int(windll.kernel32.GetUserDefaultUILanguage())
+            except (AttributeError, OSError, ValueError):
+                lcid = None
+            if lcid is not None:
+                # Primary language ID 0x21 corresponds to Indonesian (LANG_INDONESIAN)
+                if (lcid & 0x3FF) == 0x21:
+                    result = "id"
+                else:
+                    result = normalize_locale(locale.windows_locale.get(lcid))
+    return result
 
 
 def detect_language(explicit_lang: str | None = None) -> SupportedLang:

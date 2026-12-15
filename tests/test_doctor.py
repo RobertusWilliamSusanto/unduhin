@@ -174,7 +174,7 @@ def test_windows_fallback_binary_discovery_and_doctor_details(
     fake_old.write_bytes(b"old")
     fake_new.write_bytes(b"new")
 
-    monkeypatch.setattr("unduhin.doctor.os.name", "nt")
+    monkeypatch.setattr("unduhin.doctor._is_windows", lambda: True)
     monkeypatch.setenv("LOCALAPPDATA", str(fake_localappdata))
 
     found = _find_windows_fallback_binary("ffmpeg")

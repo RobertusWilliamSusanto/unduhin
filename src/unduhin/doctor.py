@@ -91,6 +91,11 @@ def detect_os_family(system_name: str | None = None) -> str:
     return "linux"
 
 
+def _is_windows() -> bool:
+    """Return True when running on Windows."""
+    return os.name == "nt"
+
+
 def _find_windows_fallback_binary(
     binary_base: str,
     *,
@@ -101,7 +106,7 @@ def _find_windows_fallback_binary(
     Scans WinGet packages, Scoop shims/apps, and Chocolatey bin roots without altering PATH.
     When multiple version folders exist, picks the latest by sorting directory paths.
     """
-    if os.name != "nt":
+    if not _is_windows():
         return None
 
     exe_name = f"{binary_base}.exe"
@@ -163,7 +168,7 @@ def find_deno() -> str | None:
     if on_path:
         return on_path
 
-    exe_name = "deno.exe" if os.name == "nt" else "deno"
+    exe_name = "deno.exe" if _is_windows() else "deno"
     candidate = Path.home() / ".deno" / "bin" / exe_name
     if candidate.is_file():
         return str(candidate)
