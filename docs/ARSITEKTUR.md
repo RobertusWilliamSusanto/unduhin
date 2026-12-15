@@ -1,7 +1,7 @@
-# Arsitektur `unduhin` (Web Edition)
+# Arsitektur `unduhin`
 
-> **Status Dokumen:** Baseline arsitektur dan keamanan untuk evolusi `unduhin` ke **Web Edition**.
-> Dokumen ini menyelaraskan kondisi nyata repositori `d:\unduhin` (`[FAKTA dari repo]`) dengan kebutuhan desain **Web Edition** (`[USULAN]`) dan asumsi operasional (`[ASUMSI]`). Keputusan desain yang sudah ada di [`docs/DESIGN.md`](DESIGN.md) tidak ditimpa secara diam-diam; setiap penyesuaian ditandai eksplisit sebagai `[USULAN]`.
+> **Status Dokumen:** Bagian **1–21** mendokumentasikan arsitektur dan keamanan **Web Edition (Python / FastAPI)** di `src/unduhin/`. Bagian **22** mendokumentasikan arsitektur **Desktop Edition (Tauri v2)** di `apps/desktop/` yang sudah aktif di repositori.
+> Keputusan desain awal di [`docs/DESIGN.md`](DESIGN.md) tetap dipertahankan; penyesuaian khusus Web Edition ditandai `[USULAN]`/`[REVISI-*]`, sedangkan implementasi aktual ditandai `[FAKTA dari repo]`.
 
 ---
 
@@ -558,4 +558,103 @@ Semua komponen aplikasi, infrastruktur pendukung, dan dependensi **wajib gratis 
 - **Instalasi Offline:** Paket Python dapat diinstal offline menggunakan kumpulan *wheel* lokal (`uv pip install --no-index --find-links ./wheels -r requirements.lock`) yang sebelumnya diverifikasi hash-nya.
 - **Verifikasi Biner:** Biner `FFmpeg` (via `winget` atau arsip resmi) wajib diverifikasi checksum **SHA-256** sebelum digunakan.
 - **Catatan Lisensi FFmpeg (`[FAKTA terverifikasi]` [ffmpeg.org/legal.html](https://ffmpeg.org/legal.html), diakses 2026-11-29):** Jika `unduhin` hanya memanggil `ffmpeg.exe` terpisah lewat proses eksternal (`subprocess`), hal itu tidak dianggap *linking*; namun jika di masa depan biner FFmpeg statis (`--enable-gpl`) **dibundel langsung** di dalam installer distribusi `unduhin`, kewajiban lisensi GPL/LGPL (penyediaan source code/objek relinkable) berlaku — **PERLU VERIFIKASI** hukum/lisensi sebelum membuat installer bundel.
+
+---
+
+## 22. Desktop Edition (Tauri v2, `apps/desktop/`) `[FAKTA dari repo]`
+
+### 22.1 Arsitektur & Pembagian Modul
+
+Desktop Edition berjalan sebagai aplikasi Windows native tanpa server HTTP lokal: antarmuka **React 19 + TypeScript + Vite** berkomunikasi langsung dengan backend **Rust (Tauri v2)** melalui Tauri IPC (`invoke` dan event `listen`).
+
+- **Frontend (`apps/desktop/src/`):**
+  - `App.tsx` & `styles.css`: Sistem desain **Warm Cream** (`#FAF7F2`) dengan layout 2 kolom (sidebar kiri tetap `232px` `#F1ECE3` + kanvas kerja kanan, responsif `< 760px`). Mempertahankan 3 panel ter-mount (`Unduh URL`, `Konversi Media`, `Gambar & PDF`) agar progres tugas tidak hilang saat berpindah menu.
+  - `EngineModal.tsx`: Modal **Kelola Engine** yang menampung cek pembaruan SHA-256 (`Cek Pembaruan`) dan pemasangan engine per fitur.
+  - `MediaConvertTab.tsx`: UI konversi media 2 arah dinamis (`[Format Asal] -> [Format Tujuan]`) yang memicu inspeksi stream `ffprobe` saat file dipilih.
+  - `ImageConvertTab.tsx`: UI konversi gambar 2 arah dengan pengurutan halaman (**Naik/Turun/Hapus**) dan renderer PDF lokal `pdfjs-dist` (`Apache-2.0`).
+  - `LicenseModal.tsx`: Modal atribusi lisensi terbuka (`unduhin`, `Tauri v2`, `yt-dlp`, `FFmpeg LGPL Shared`, `Deno`, `image`, `pdf-writer`, `pdfjs-dist`).
+- **Backend Rust (`apps/desktop/src-tauri/src/`):**
+  - `lib.rs`: Menginisialisasi `tauri-plugin-dialog` (izin minimal `dialog:allow-open`), state (`DownloadState`, `EngineUpdateState`, `MediaConvertState`), dan mendaftarkan 13 command IPC (`check_engine_status`, `check_engine_updates`, `update_engines`, `start_download`, `cancel_download`, `inspect_local_files`, `inspect_media_file`, `start_media_convert`, `cancel_media_convert`, `convert_images`, `read_pdf_bytes`, `prepare_pdf_export_dir`, `save_rendered_pdf_page`).
+  - `validator.rs`: Validasi URL `https://` domain resmi YouTube (tolak userinfo, port kustom, backslash, playlist, live), sanitasi nama file Windows (hapus karakter terlarang, blokir device name `CON`/`NUL`/`COM*`/`LPT*`), dan anti-collision `(1)`, `(2)` di folder `Downloads`.
+  - `engine.rs`: Lazy downloader & updater SHA-256 ke `app_local_data_dir()/bin/`.
+  - `downloader.rs`: Eksekusi unduhan YouTube via `yt-dlp.exe` + `deno.exe` + `ffmpeg.exe` dengan Windows Job Object.
+  - `media_converter.rs`: Inspeksi stream `ffprobe.exe` dan konversi media lokal 2 arah via `ffmpeg.exe`.
+  - `image_converter.rs`: Pemrosesan gambar & penggabungan PDF murni Rust (`image` + `pdf-writer`) serta validasi/penyimpanan hasil render halaman PDF.
+
+### 22.2 Diagram Arsitektur & Batas Kepercayaan
+
+```mermaid
+flowchart TB
+    subgraph UI["Frontend WebView2 (React + TypeScript + pdfjs-dist Worker)"]
+        Sidebar["Sidebar Navigasi & Modal Kelola Engine"]
+        PdfRender["Renderer Halaman PDF Sekuensial (Canvas -> Blob)"]
+    end
+
+    subgraph Rust["Backend Rust (Tauri v2 IPC)"]
+        Val["validator.rs (URL, Nama File Windows, Path Containment)"]
+        Eng["engine.rs (Lazy Download, SHA-256, engine-state.json)"]
+        Dl["downloader.rs & media_converter.rs (Windows Job Object)"]
+        Img["image_converter.rs (image 0.25 + pdf-writer 0.16)"]
+    end
+
+    subgraph Subproc["Subprocess Lokal Terisolasi (CREATE_NO_WINDOW, Tanpa Shell)"]
+        Bin["yt-dlp.exe + deno.exe + ffmpeg.exe + ffprobe.exe (*.dll)"]
+    end
+
+    subgraph Disk["Disk Lokal Pengguna"]
+        AppData[("app_local_data_dir/bin & staging/uuid")]
+        Downloads[("Folder Downloads Pengguna")]
+    end
+
+    subgraph Net["Internet Publik (Hanya Tab Unduh URL / Kelola Engine)"]
+        GitHub["GitHub Releases Langsung (Checksum & Biner Resmi)"]
+        YouTube["Server YouTube (HTTPS)"]
+    end
+
+    Sidebar -->|"Tauri IPC invoke()"| Val
+    Sidebar -->|"Tauri IPC invoke()"| Eng
+    PdfRender -->|"Bytes halaman PNG/JPG/WEBP"| Img
+    Val --> Dl
+    Dl -->|"Array args + Job Object"| Bin
+    Eng -->|"Unduh & verifikasi SHA-256"| GitHub
+    Eng -->|"Ekstrak aman (zip-slip guard)"| AppData
+    Bin -->|"HTTPS (strict YouTube only)"| YouTube
+    Bin -->|"Output staging"| AppData
+    Dl -->|"Validasi ekstensi & pindah"| Downloads
+    Img -->|"Path containment"| Downloads
+```
+
+### 22.3 Lazy Download, FFmpeg LGPL Shared & Smart Update SHA-256
+
+- **Zero Bundling:** Installer `.exe` (`NSIS`) tidak membundel `yt-dlp.exe`, `deno.exe`, atau `ffmpeg.exe` guna menjaga ukuran installer kecil dan memenuhi lisensi LGPL `FFmpeg`.
+- **URL Langsung Tanpa GitHub REST API:** Seluruh aset dan file checksum diambil melalui URL rilis langsung (`/releases/latest/download/...` untuk `yt-dlp` dan `deno`, serta `/releases/download/latest/` untuk `BtbN/FFmpeg-Builds`) sehingga bebas batas 60 request/jam.
+- **FFmpeg LGPL Shared (`~79 MB`):** `engine.rs` mengunduh `ffmpeg-master-latest-win64-lgpl-shared.zip`, memverifikasi SHA-256 terhadap `checksums.sha256`, mengekstrak hanya `ffmpeg.exe`, `ffprobe.exe`, dan `*.dll` dari folder `bin/` dengan proteksi zip-slip (`enclosed_name()`), serta menghapus `.dll` lama (`cleanup_stale_dlls`) setelah update.
+- **Kesiapan Bertahap (`EngineStatus`) & `engine-state.json`:**
+  - `Gambar & PDF` siap dipakai pada **0 MB** tanpa biner eksternal.
+  - `media_ready` memeriksa keberadaan `ffmpeg.exe`, `ffprobe.exe`, dan seluruh `.dll` yang tercatat di `bin/engine-state.json`.
+  - `youtube_ready` mensyaratkan `yt-dlp.exe`, `deno.exe`, dan `media_ready`.
+  - `check_engine_updates` hanya mengunduh berkas teks checksum resmi dan membandingkannya dengan hash lokal di `engine-state.json`; `update_engines` dengan `scope: "installed"` hanya mengunduh komponen yang berubah.
+
+### 22.4 Konversi Media 2 Arah & Isolasi Proses Windows
+
+- **Inspeksi Stream Nyata (`inspect_media_file`):** Sebelum target dipilih, `ffprobe.exe` membaca durasi dan codec stream dengan mengabaikan stream sampul gambar (`disposition.attached_pic != 0`). File audio yang di-rename menjadi `.mp4` tetap terdeteksi sebagai `has_video = false`.
+- **Validasi Ganda:** Ekstensi input membatasi ke `mp4`, `mkv`, `webm`, `mov`, `avi`, `mp3`, `m4a`, `wav`, `flac`, `ogg` dan menolak playlist/skrip (`m3u8`, `m3u`, `pls`, `txt`, `concat`, `ffconcat`, `sdp`, `asx`). Backend menolak target yang sama dengan ekstensi asal, menolak target video saat `!has_video`, dan menolak target audio saat `!has_audio`.
+- **Stream Copy & Encoder LGPL:** Remux cepat (`-c:v copy` / `-c:a copy`) dipakai otomatis pada `mp4`, `mkv`, `mov`, `webm`, `m4a`, dan `ogg` bila codec sumber kompatibel. Fallback re-encode memeriksa encoder yang tersedia di build lokal (`libx264`/`libopenh264`/`h264_mf` + `aac`, `libvpx-vp9`/`libvpx` dengan `-deadline good -cpu-used 4` + `libopus`/`libvorbis`, `libmp3lame`, `pcm_s16le`, `flac`).
+- **Isolasi & Pembatalan Tuntas:** Seluruh proses anak dijalankan dengan `CREATE_NO_WINDOW`, argumen array (tanpa shell), `-nostdin`, `-protocol_whitelist file,pipe`, dan diikat ke **Windows Job Object** (`JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`). Saat pengguna menekan **Batal**, `TerminateJobObject` memutus `yt-dlp.exe`/`ffmpeg.exe` beserta anak prosesnya sebelum folder `staging/<uuid>/` dihapus dengan retry untuk mencegah `OS Error 32`.
+
+### 22.5 Gambar & PDF 2 Arah Offline + Kebijakan CSP WebView2
+
+- **Gambar -> Gambar / PDF (`image_converter.rs`):** Menggunakan crate Rust murni `image` (`0.25`, fitur `jpeg`, `png`, `webp`, `bmp`, `ico`, tanpa default features) dan `pdf-writer` (`0.16`, `Filter::DctDecode`). Melindungi dari *decompression bomb* lewat batas file `50 MB`, dimensi maksimal `16384x16384 px`, batas alokasi decoder `256 MB`, maksimal `50` gambar per batch, resize otomatis `<= 256x256` untuk `ICO`, serta pengurutan halaman dari UI.
+- **PDF -> Gambar (`ImageConvertTab.tsx` + `image_converter.rs`):**
+  - Menggunakan `pdfjs-dist` (`^4.10.38`, Apache-2.0) dengan worker lokal `pdf.worker.min.mjs?url` yang dibundel Vite (nol request jaringan).
+  - Merender halaman secara **sekuensial satu per satu** pada `<canvas>` (`150` atau `200 DPI`), langsung mengosongkan `<canvas>` dan memanggil `page.cleanup()` setelah dikirim ke Rust, membatasi maksimal `50` halaman, mendukung pembatalan, dan menangani PDF ber-password.
+  - Backend Rust memvalidasi `.pdf` + magic header `%PDF-` (`read_pdf_bytes`), menyiapkan subfolder aman anti-collision di `Downloads` jika halaman `> 1` (`prepare_pdf_export_dir`), dan menegakkan allowlist ekstensi `png`/`jpg`/`webp` serta canonical path containment di dalam `Downloads` (`save_rendered_pdf_page`).
+- **CSP & Capabilities (`tauri.conf.json`, `capabilities/default.json`):**
+  - CSP mengunci seluruh skrip, style, dan koneksi jaringan ke `'self'` (`default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'`).
+  - Capabilities hanya memberi izin minimal `core:default`, `core:event:default`, dan `dialog:allow-open`.
+
+### 22.6 CI/CD Monorepo & Rilis Otomatis
+
+- **Verifikasi PR/Push (`.github/workflows/desktop-ci.yml`):** Menjalankan `npm ci`, `npm run build` (`tsc --noEmit && vite build`), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, dan `cargo test` pada runner `windows-latest`.
+- **Rilis Tag `v*` (`.github/workflows/release.yml`):** Job `build-desktop` pada `windows-latest` membangun bundel `nsis` (`unduhin_0.1.0_x64-setup.exe`) melalui `tauri-apps/tauri-action@v0` dengan `releaseDraft: true`, terstruktur untuk dapat berjalan paralel bersama job `apps/android/` di masa depan.
 

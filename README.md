@@ -1,5 +1,57 @@
 # unduhin
 
+Aplikasi desktop Windows (Tauri v2) dan edisi CLI/Web Python untuk mengunduh video/audio YouTube serta mengonversi media, gambar, dan PDF langsung di komputer Anda tanpa iklan, tanpa akun, tanpa pelacakan, dan 100% gratis (Rp0).
+
+> **Navigasi Cepat:** [Unduh & Install untuk Windows (.exe)](#unduh--install-untuk-windows-exe) | [Cara Kerja Lazy Download](#cara-kerja-lazy-download) | [Edisi CLI & Web Python (Developer & Terminal)](#edisi-cli--web-python-developer--terminal)
+
+---
+
+## Unduh & Install untuk Windows (.exe)
+
+Unduh installer resmi Windows 64-bit (`unduhin_0.1.0_x64-setup.exe`) langsung dari GitHub Releases:
+
+- **Unduh Langsung (Installer Terbaru):** [unduhin_0.1.0_x64-setup.exe](https://github.com/RobertusWilliamSusanto/unduhin/releases/latest/download/unduhin_0.1.0_x64-setup.exe)
+- **Halaman Rilis (Cadangan / Versi Lain):** [github.com/RobertusWilliamSusanto/unduhin/releases/latest](https://github.com/RobertusWilliamSusanto/unduhin/releases/latest)
+
+### Langkah Instalasi (3 Langkah)
+
+1. Unduh file **`unduhin_0.1.0_x64-setup.exe`** dari tautan di atas dan buka file tersebut.
+2. Jika muncul peringatan **Windows SmartScreen** (*Windows protected your PC*), klik **More info** lalu klik **Run anyway**. Peringatan ini muncul karena proyek open-source Rp0 ini belum memakai sertifikat *code signing* berbayar.
+3. Ikuti wizard instalasi sampai selesai, lalu buka **unduhin** dari Start Menu.
+
+### Cara Kerja Lazy Download
+
+Installer `.exe` tidak membundel biner pihak ketiga agar ukuran file tetap kecil dan mematuhi lisensi open-source (`FFmpeg` LGPL). Komponen tambahan diunduh ke folder data lokal pengguna hanya saat fitur terkait digunakan, dan setiap file diverifikasi dengan **SHA-256**:
+
+| Fitur / Tab | Ukuran Unduhan Awal | Komponen yang Dipasang |
+| :--- | :--- | :--- |
+| **Gambar & PDF** *(100% Offline)* | **0 MB** (Langsung jalan) | Crate Rust murni (`image`, `pdf-writer`) dan `pdfjs-dist` lokal di dalam aplikasi. |
+| **Konversi Media** *(100% Offline)* | **~79 MB** (Saat pertama dipakai) | `ffmpeg.exe`, `ffprobe.exe`, dan pustaka DLL resmi dari build **FFmpeg LGPL shared** (`BtbN/FFmpeg-Builds`). |
+| **Unduh URL (YouTube)** | **~68 MB** tambahan *(atau ~147 MB jika FFmpeg belum terpasang)* | `yt-dlp.exe` dan runtime `deno.exe` resmi (plus FFmpeg jika belum ada). |
+
+Untuk memeriksa pembaruan engine, buka modal **Kelola Engine** dari tombol status di kiri bawah sidebar dan klik **Cek Pembaruan**. Aplikasi hanya membandingkan berkas teks checksum SHA-256 (beberapa KB) dan hanya mengunduh ulang komponen yang hash-nya berubah.
+
+### Fitur Utama Aplikasi Desktop (`apps/desktop/`)
+
+- **Antarmuka Warm Cream & Sidebar Native:** Navigasi 2 kolom (`Unduh URL`, `Konversi Media`, `Gambar & PDF`) yang mempertahankan progres saat berpindah menu, disertai modal **Kelola Engine** dan **Tentang & Lisensi**.
+- **Tab 1 — Unduh URL:** Mengunduh video **MP4** atau audio **MP3** dari satu tautan `https://` domain resmi YouTube (menolak playlist, live stream, dan konten DRM) dengan isolasi proses dan tombol **Batal**.
+- **Tab 2 — Konversi Media 2 Arah (100% Offline):** Mendeteksi stream asli via `ffprobe` sehingga file audio tidak bisa memilih output video. Mendukung konversi video (`MP4`, `MKV`, `MOV`, `WEBM`) dan audio (`MP3`, `M4A`, `WAV`, `FLAC`, `OGG`) serta input `AVI`, dengan *stream copy* cepat untuk kontainer kompatibel dan pemutusan pohon proses via Windows Job Object saat dibatalkan.
+- **Tab 3 — Gambar & PDF 2 Arah (100% Offline):** Mengonversi antarformat `JPG`, `PNG`, `WEBP`, `BMP`, `ICO` (resize otomatis maksimal `256x256` untuk ICO), menggabungkan multi-gambar ke 1 `PDF` dengan kontrol urutan halaman (**Naik / Turun / Hapus**), serta mengekstrak halaman `PDF` ke gambar (`PNG`/`JPG`/`WEBP`, `150` atau `200 DPI`) secara sekuensial halaman per halaman agar hemat RAM.
+
+### Catatan Legal & Lisensi
+
+> **Catatan Legal:** Gunakan `unduhin` hanya untuk konten milik Anda sendiri, konten berlisensi **Creative Commons**, domain publik, atau dengan izin resmi dari pemegang hak cipta.
+
+- **Lisensi Proyek:** [MIT License](LICENSE)
+- **Lisensi Pihak Ketiga & Atribusi:** [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md)
+- **Dokumentasi Arsitektur & Pengujian:** [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md) | [docs/MANUAL_TEST.md](docs/MANUAL_TEST.md)
+
+---
+
+## Edisi CLI & Web Python (Developer & Terminal)
+
+Selain aplikasi desktop Windows, repositori ini tetap menyediakan edisi CLI dan Web UI Python lokal di `src/unduhin/`.
+
 > **Bilingual documentation:** [English](#english) | [Bahasa Indonesia](#bahasa-indonesia)
 
 ---
