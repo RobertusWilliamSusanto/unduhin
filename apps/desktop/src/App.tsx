@@ -1,9 +1,12 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
+import { ImageConvertTab } from "./ImageConvertTab";
 import { LicenseModal } from "./LicenseModal";
+import { MediaConvertTab } from "./MediaConvertTab";
 
 type DownloadFormat = "mp3" | "mp4";
+type ActiveTab = "download" | "media" | "image";
 
 interface EngineStatus {
   ready: boolean;
@@ -33,11 +36,15 @@ interface DownloadProgress {
   output_path: string | null;
 }
 
-function formatMegabytes(bytes: number): string {
+function formatSize(bytes: number): string {
+  if (bytes < 1024 * 1024) {
+    return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+  }
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
 export default function App() {
+  const [activeTab, setActiveTab] = useState<ActiveTab>("download");
   const [url, setUrl] = useState("");
   const [format, setFormat] = useState<DownloadFormat>("mp3");
   const [engineStatus, setEngineStatus] = useState<EngineStatus | null>(null);
@@ -143,14 +150,16 @@ export default function App() {
       ? Math.round(downloadProgress.percent)
       : null;
 
-  const canDownload = Boolean(engineStatus?.ready) && !engineUpdating && !downloading && url.trim().length > 0;
+  const canDownload =
+    Boolean(engineStatus?.ready) && !engineUpdating && !downloading && url.trim().length > 0;
+  const ffmpegReady = Boolean(engineStatus?.ffmpeg && engineStatus?.ffprobe);
 
   return (
     <main className="app-shell">
       <header className="topbar">
         <div>
           <h1 className="brand-title">unduhin</h1>
-          <p className="brand-subtitle">Pengunduh YouTube lokal (MP3 / MP4)</p>
+          <p className="brand-subtitle">Pengunduh &amp; Konverter Media Lokal</p>
         </div>
 
         <div className="topbar-actions">
@@ -171,15 +180,41 @@ export default function App() {
           >
             {engineUpdating ? "Mengunduh..." : "Update Engine"}
           </button>
-          <button
-            type="button"
-            className="btn-ghost"
-            onClick={() => setShowLicenses(true)}
-          >
+          <button type="button" className="btn-ghost" onClick={() => setShowLicenses(true)}>
             Tentang &amp; Lisensi
           </button>
         </div>
       </header>
+
+      <nav className="tab-bar" role="tablist" aria-label="Menu fitur utama">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "download"}
+          className={`tab-btn ${activeTab === "download" ? "active" : ""}`}
+          onClick={() => setActiveTab("download")}
+        >
+          Unduh URL
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "media"}
+          className={`tab-btn ${activeTab === "media" ? "active" : ""}`}
+          onClick={() => setActiveTab("media")}
+        >
+          Konversi Media
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={activeTab === "image"}
+          className={`tab-btn ${activeTab === "image" ? "active" : ""}`}
+          onClick={() => setActiveTab("image")}
+        >
+          Gambar &amp; PDF
+        </button>
+      </nav>
 
       {(engineUpdating || !engineStatus?.ready || engineError) && (
         <section className="card setup-card" aria-live="polite">
@@ -214,8 +249,8 @@ export default function App() {
                 <span className="muted-mono">
                   {engineProgress?.downloaded_bytes
                     ? engineProgress.total_bytes
-                      ? `${formatMegabytes(engineProgress.downloaded_bytes)} / ${formatMegabytes(engineProgress.total_bytes)} (${setupPercent ?? 0}%)`
-                      : formatMegabytes(engineProgress.downloaded_bytes)
+                      ? `${formatSize(engineProgress.downloaded_bytes)} / ${formatSize(engineProgress.total_bytes)} (${setupPercent ?? 0}%)`
+                      : formatSize(engineProgress.downloaded_bytes)
                     : ""}
                 </span>
               </div>
@@ -238,104 +273,114 @@ export default function App() {
         </section>
       )}
 
-      <section className="card main-card">
-        <form onSubmit={handleSubmit} className="download-form">
-          <label htmlFor="yt-url" className="field-label">
-            Tautan Video YouTube
-          </label>
-          <input
-            id="yt-url"
-            type="url"
-            className="url-input"
-            placeholder="https://www.youtube.com/watch?v=..."
-            value={url}
-            onChange={(e) => setUrl(e.target.value)}
-            disabled={downloading}
-            autoComplete="off"
-            spellCheck={false}
-          />
-          <p className="field-hint">
-            Hanya <code>https://</code> dari domain resmi YouTube untuk satu video (playlist, live,
-            dan konten DRM ditolak).
-          </p>
+      <div hidden={activeTab !== "download"}>
+        <section className="card main-card">
+          <form onSubmit={handleSubmit} className="download-form">
+            <label htmlFor="yt-url" className="field-label">
+              Tautan Video YouTube
+            </label>
+            <input
+              id="yt-url"
+              type="url"
+              className="url-input"
+              placeholder="https://www.youtube.com/watch?v=..."
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              disabled={downloading}
+              autoComplete="off"
+              spellCheck={false}
+            />
+            <p className="field-hint">
+              Hanya <code>https://</code> dari domain resmi YouTube untuk satu video (playlist,
+              live, dan konten DRM ditolak).
+            </p>
 
-          <div className="controls-row">
-            <div className="format-group" role="radiogroup" aria-label="Pilih format output">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={format === "mp3"}
-                className={`format-btn ${format === "mp3" ? "active" : ""}`}
-                onClick={() => setFormat("mp3")}
-                disabled={downloading}
-              >
-                Audio (MP3)
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={format === "mp4"}
-                className={`format-btn ${format === "mp4" ? "active" : ""}`}
-                onClick={() => setFormat("mp4")}
-                disabled={downloading}
-              >
-                Video (MP4)
-              </button>
-            </div>
-
-            <div className="action-buttons">
-              {downloading && (
-                <button type="button" className="btn-danger" onClick={() => void handleCancel()}>
-                  Batal
+            <div className="controls-row">
+              <div className="format-group" role="radiogroup" aria-label="Pilih format output">
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={format === "mp3"}
+                  className={`format-btn ${format === "mp3" ? "active" : ""}`}
+                  onClick={() => setFormat("mp3")}
+                  disabled={downloading}
+                >
+                  Audio (MP3)
                 </button>
-              )}
-              <button type="submit" className="btn-primary" disabled={!canDownload}>
-                {downloading ? "Memproses..." : `Unduh ${format.toUpperCase()}`}
-              </button>
-            </div>
-          </div>
-        </form>
+                <button
+                  type="button"
+                  role="radio"
+                  aria-checked={format === "mp4"}
+                  className={`format-btn ${format === "mp4" ? "active" : ""}`}
+                  onClick={() => setFormat("mp4")}
+                  disabled={downloading}
+                >
+                  Video (MP4)
+                </button>
+              </div>
 
-        {(downloading || downloadProgress) && (
-          <div className="progress-box" aria-live="polite">
-            <div className="progress-track">
-              <div
-                className={`progress-fill ${dlPercent === null && downloading ? "progress-indeterminate" : ""}`}
-                style={{ width: `${dlPercent ?? (downloading ? 100 : 0)}%` }}
-              />
+              <div className="action-buttons">
+                {downloading && (
+                  <button type="button" className="btn-danger" onClick={() => void handleCancel()}>
+                    Batal
+                  </button>
+                )}
+                <button type="submit" className="btn-primary" disabled={!canDownload}>
+                  {downloading ? "Memproses..." : `Unduh ${format.toUpperCase()}`}
+                </button>
+              </div>
             </div>
-            <div className="progress-meta">
-              <span>{downloadProgress?.message ?? "Menyiapkan unduhan..."}</span>
-              <span className="muted-mono">
-                {[
-                  dlPercent !== null ? `${dlPercent}%` : null,
-                  downloadProgress?.speed ?? null,
-                  downloadProgress?.eta ? `ETA ${downloadProgress.eta}` : null,
-                ]
-                  .filter(Boolean)
-                  .join(" • ")}
-              </span>
+          </form>
+
+          {(downloading || downloadProgress) && (
+            <div className="progress-box" aria-live="polite">
+              <div className="progress-track">
+                <div
+                  className={`progress-fill ${dlPercent === null && downloading ? "progress-indeterminate" : ""}`}
+                  style={{ width: `${dlPercent ?? (downloading ? 100 : 0)}%` }}
+                />
+              </div>
+              <div className="progress-meta">
+                <span>{downloadProgress?.message ?? "Menyiapkan unduhan..."}</span>
+                <span className="muted-mono">
+                  {[
+                    dlPercent !== null ? `${dlPercent}%` : null,
+                    downloadProgress?.speed ?? null,
+                    downloadProgress?.eta ? `ETA ${downloadProgress.eta}` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" • ")}
+                </span>
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {savedPath && (
-          <div className="alert-success">
-            <strong>Berhasil disimpan ke Downloads:</strong>
-            <code className="saved-path">{savedPath}</code>
-          </div>
-        )}
+          {savedPath && (
+            <div className="alert-success">
+              <strong>Berhasil disimpan ke Downloads:</strong>
+              <code className="saved-path">{savedPath}</code>
+            </div>
+          )}
 
-        {downloadError && (
-          <div className="alert-error">
-            <p>{downloadError}</p>
-          </div>
-        )}
-      </section>
+          {downloadError && (
+            <div className="alert-error">
+              <p>{downloadError}</p>
+            </div>
+          )}
+        </section>
+      </div>
+
+      <div hidden={activeTab !== "media"}>
+        <MediaConvertTab engineReady={ffmpegReady} formatBytes={formatSize} />
+      </div>
+
+      <div hidden={activeTab !== "image"}>
+        <ImageConvertTab formatBytes={formatSize} />
+      </div>
 
       <footer className="legal-footer">
-        Catatan legal: gunakan aplikasi ini hanya untuk mengunduh konten milik Anda sendiri,
-        berlisensi Creative Commons, domain publik, atau dengan izin resmi dari pemegang hak cipta.
+        Catatan legal: gunakan fitur unduhan hanya untuk konten milik Anda sendiri, berlisensi
+        Creative Commons, domain publik, atau dengan izin resmi dari pemegang hak cipta.
       </footer>
 
       <LicenseModal open={showLicenses} onClose={() => setShowLicenses(false)} />

@@ -9,7 +9,7 @@ const COMPONENTS = [
   {
     name: "unduhin",
     license: "MIT License",
-    note: "Aplikasi desktop pengunduh media YouTube lokal (MP3/MP4) tanpa iklan dan tanpa pelacakan.",
+    note: "Aplikasi desktop pengunduh & konverter media lokal (MP3/MP4, audio/video, gambar & PDF) tanpa iklan dan tanpa pelacakan.",
     url: "https://github.com/RobertusWilliamSusanto/unduhin",
   },
   {
@@ -35,6 +35,12 @@ const COMPONENTS = [
     license: "MIT License",
     note: "Runtime JavaScript aman untuk membantu yt-dlp menyelesaikan tantangan JS YouTube. Diunduh terpisah saat setup awal.",
     url: "https://github.com/denoland/deno",
+  },
+  {
+    name: "image & pdf-writer (Rust crates)",
+    license: "MIT / Apache-2.0",
+    note: "Pustaka Rust murni untuk konversi gambar offline dan penggabungan gambar ke PDF tanpa dependensi C/sistem eksternal.",
+    url: "https://crates.io/crates/image",
   },
 ];
 

@@ -3,5 +3,5 @@
   "identifier": "default",
   "description": "Izin minimal untuk jendela utama dan event progres lokal",
   "windows": ["main"],
-  "permissions": ["core:default", "core:event:default"]
+  "permissions": ["core:default", "core:event:default", "dialog:allow-open"]
 }

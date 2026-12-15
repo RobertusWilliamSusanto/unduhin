@@ -155,12 +155,13 @@ pub fn sanitize_filename(title: &str) -> String {
     }
 }
 
-pub fn resolve_unique_destination(
+pub fn resolve_unique_destination_with_allowed(
     downloads_dir: &Path,
     stem: &str,
     ext: &str,
+    allowed_exts: &[&str],
 ) -> Result<PathBuf, String> {
-    if !matches!(ext, "mp3" | "mp4") {
+    if !allowed_exts.contains(&ext) {
         return Err("Ekstensi output tidak diizinkan.".to_string());
     }
 
@@ -187,6 +188,14 @@ pub fn resolve_unique_destination(
     }
 
     Err("Terlalu banyak file dengan nama sama di folder Downloads.".to_string())
+}
+
+pub fn resolve_unique_destination(
+    downloads_dir: &Path,
+    stem: &str,
+    ext: &str,
+) -> Result<PathBuf, String> {
+    resolve_unique_destination_with_allowed(downloads_dir, stem, ext, &["mp3", "mp4"])
 }
 
 #[cfg(test)]
