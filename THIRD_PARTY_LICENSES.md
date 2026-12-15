@@ -20,7 +20,7 @@ To comply with open-source licensing and keep the Windows installer clean, `undu
 
 ### Frontend Dependencies (`apps/desktop/package.json`)
 - **React & React DOM** (`react`, `react-dom`) — MIT License (https://github.com/facebook/react)
-- **@tauri-apps/api** — MIT OR Apache-2.0
+- **@tauri-apps/api** & **@tauri-apps/plugin-dialog** — MIT OR Apache-2.0
 - **Vite** (`vite`, `@vitejs/plugin-react`) — MIT License
 - **TypeScript** — Apache-2.0 License
 
@@ -34,3 +34,6 @@ To comply with open-source licensing and keep the Windows installer clean, `undu
 - **url** — MIT OR Apache-2.0
 - **uuid** — Apache-2.0 OR MIT
 - **windows-sys** — MIT OR Apache-2.0
+- **tauri-plugin-dialog** — MIT OR Apache-2.0
+- **image** (`image-rs/image`) — MIT OR Apache-2.0
+- **pdf-writer** (`typst/pdf-writer`) — MIT OR Apache-2.0

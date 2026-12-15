@@ -107,7 +107,7 @@ mod job_object {
     }
 }
 
-use job_object::JobObject;
+pub(crate) use job_object::JobObject;
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -180,7 +180,7 @@ fn emit_download_progress(
     );
 }
 
-fn configure_command(exe: &Path, args: &[String]) -> Command {
+pub(crate) fn configure_command(exe: &Path, args: &[String]) -> Command {
     let mut cmd = Command::new(exe);
     cmd.args(args)
         .stdin(Stdio::null())
@@ -196,7 +196,10 @@ fn configure_command(exe: &Path, args: &[String]) -> Command {
     cmd
 }
 
-fn attach_child_to_job(child: &tokio::process::Child, job: &JobObject) -> Result<(), String> {
+pub(crate) fn attach_child_to_job(
+    child: &tokio::process::Child,
+    job: &JobObject,
+) -> Result<(), String> {
     #[cfg(windows)]
     if let Some(handle) = child.raw_handle() {
         job.assign_process(handle)?;
@@ -331,7 +334,7 @@ async fn inspect_video(
     Ok((id, title))
 }
 
-async fn cleanup_staging_with_retry(staging_dir: &Path) {
+pub(crate) async fn cleanup_staging_with_retry(staging_dir: &Path) {
     for _ in 0..12 {
         match tokio::fs::remove_dir_all(staging_dir).await {
             Ok(()) => return,
@@ -374,7 +377,7 @@ async fn find_staged_media(staging_dir: &Path, expected_ext: &str) -> Result<Pat
     }
 }
 
-async fn move_to_downloads(src: &Path, dest: &Path) -> Result<(), String> {
+pub(crate) async fn move_to_downloads(src: &Path, dest: &Path) -> Result<(), String> {
     if tokio::fs::rename(src, dest).await.is_ok() {
         return Ok(());
     }
