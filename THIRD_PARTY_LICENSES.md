@@ -21,6 +21,7 @@ To comply with open-source licensing and keep the Windows installer clean, `undu
 ### Frontend Dependencies (`apps/desktop/package.json`)
 - **React & React DOM** (`react`, `react-dom`) — MIT License (https://github.com/facebook/react)
 - **@tauri-apps/api** & **@tauri-apps/plugin-dialog** — MIT OR Apache-2.0
+- **pdfjs-dist** (Mozilla PDF.js) — Apache-2.0 License (https://github.com/mozilla/pdf.js)
 - **Vite** (`vite`, `@vitejs/plugin-react`) — MIT License
 - **TypeScript** — Apache-2.0 License
 

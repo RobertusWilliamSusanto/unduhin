@@ -14,15 +14,15 @@
       {
         "label": "main",
         "title": "unduhin",
-        "width": 720,
+        "width": 940,
         "height": 680,
-        "minWidth": 540,
+        "minWidth": 620,
         "minHeight": 560,
         "resizable": true
       }
     ],
     "security": {
-      "csp": "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
+      "csp": "default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'"
     }
   },
   "bundle": {

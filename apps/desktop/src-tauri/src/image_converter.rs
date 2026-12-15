@@ -1,6 +1,6 @@
 use std::fs::{self, File};
 use std::io::BufWriter;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::imageops::FilterType;
@@ -9,15 +9,18 @@ use pdf_writer::{Content, Filter, Finish, Name, Pdf, Rect, Ref};
 use serde::Deserialize;
 use tauri::{AppHandle, Manager};
 
-use crate::validator::resolve_unique_destination_with_allowed;
+use crate::validator::{resolve_unique_destination_with_allowed, sanitize_filename};
 
 pub const MAX_IMAGE_FILE_BYTES: u64 = 50 * 1024 * 1024;
 pub const MAX_IMAGE_DIMENSION: u32 = 16_384;
 pub const MAX_DECODE_ALLOC_BYTES: u64 = 256 * 1024 * 1024;
 pub const MAX_BATCH_IMAGES: usize = 50;
+pub const MAX_PDF_FILE_BYTES: u64 = 50 * 1024 * 1024;
+pub const MAX_PDF_EXPORT_PAGES: u32 = 50;
 
 const ALLOWED_IMAGE_INPUT_EXTS: &[&str] = &["jpg", "jpeg", "png", "webp", "bmp", "ico"];
 const ALLOWED_IMAGE_OUTPUT_EXTS: &[&str] = &["jpg", "png", "webp", "bmp", "ico", "pdf"];
+const PDF_EXTS: &[&str] = &["png", "jpg", "webp"];
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
@@ -342,6 +345,174 @@ pub async fn run_convert_images(
     .map_err(|e| format!("Task konversi gambar gagal: {e}"))?
 }
 
+pub fn read_pdf_bytes_from_path(raw_path: &str) -> Result<Vec<u8>, String> {
+    let trimmed = raw_path.trim();
+    if trimmed.is_empty() {
+        return Err("Path PDF tidak boleh kosong.".to_string());
+    }
+
+    let path = PathBuf::from(trimmed);
+    let meta = fs::metadata(&path)
+        .map_err(|_| format!("File PDF tidak ditemukan: {}", path.display()))?;
+    if !meta.is_file() {
+        return Err(format!("Bukan file PDF yang valid: {}", path.display()));
+    }
+    if meta.len() == 0 {
+        return Err("File PDF kosong.".to_string());
+    }
+    if meta.len() > MAX_PDF_FILE_BYTES {
+        return Err("Ukuran file PDF melebihi batas aman 50 MB.".to_string());
+    }
+
+    let ext = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if ext != "pdf" {
+        return Err("Hanya file berekstensi .pdf yang diizinkan.".to_string());
+    }
+
+    let bytes = fs::read(&path).map_err(|e| format!("Gagal membaca file PDF: {e}"))?;
+    if !bytes.starts_with(b"%PDF-") {
+        return Err("File bukan dokumen PDF yang valid.".to_string());
+    }
+    Ok(bytes)
+}
+
+pub async fn run_read_pdf_bytes(path: String) -> Result<Vec<u8>, String> {
+    tokio::task::spawn_blocking(move || read_pdf_bytes_from_path(&path))
+        .await
+        .map_err(|e| format!("Task pembacaan PDF gagal: {e}"))?
+}
+
+pub fn prepare_pdf_export_dir_in(
+    downloads_dir: &Path,
+    pdf_path: &str,
+    page_count: u32,
+) -> Result<PathBuf, String> {
+    if !(1..=MAX_PDF_EXPORT_PAGES).contains(&page_count) {
+        return Err(format!(
+            "Jumlah halaman PDF harus antara 1 sampai {MAX_PDF_EXPORT_PAGES} halaman."
+        ));
+    }
+
+    fs::create_dir_all(downloads_dir)
+        .map_err(|e| format!("Gagal menyiapkan folder Downloads: {e}"))?;
+
+    if page_count == 1 {
+        return Ok(downloads_dir.to_path_buf());
+    }
+
+    let stem = Path::new(pdf_path.trim())
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("unduhin_pdf");
+    let safe_stem = sanitize_filename(stem);
+
+    for idx in 0..=9999u32 {
+        let folder_name = if idx == 0 {
+            safe_stem.clone()
+        } else {
+            format!("{safe_stem} ({idx})")
+        };
+        let rel = Path::new(&folder_name);
+        if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
+            return Err("Nama folder tujuan tidak aman.".to_string());
+        }
+        let candidate = downloads_dir.join(rel);
+        if candidate.parent() != Some(downloads_dir) {
+            return Err("Folder tujuan keluar dari folder Downloads.".to_string());
+        }
+        if !candidate.exists() {
+            fs::create_dir(&candidate)
+                .map_err(|e| format!("Gagal membuat folder ekspor PDF: {e}"))?;
+            return Ok(candidate);
+        }
+    }
+
+    Err("Terlalu banyak folder dengan nama sama di folder Downloads.".to_string())
+}
+
+pub async fn run_prepare_pdf_export_dir(
+    app: &AppHandle,
+    pdf_path: String,
+    page_count: u32,
+) -> Result<String, String> {
+    let downloads_dir = app
+        .path()
+        .download_dir()
+        .map_err(|e| format!("Gagal mengakses folder Downloads: {e}"))?;
+    tokio::task::spawn_blocking(move || {
+        let dir = prepare_pdf_export_dir_in(&downloads_dir, &pdf_path, page_count)?;
+        Ok(dir.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| format!("Task persiapan folder ekspor gagal: {e}"))?
+}
+
+pub fn save_rendered_pdf_page_in(
+    downloads_dir: &Path,
+    export_dir: &Path,
+    page_number: u32,
+    format: &str,
+    data: &[u8],
+) -> Result<PathBuf, String> {
+    if !(1..=MAX_PDF_EXPORT_PAGES).contains(&page_number) {
+        return Err(format!(
+            "Nomor halaman tidak valid (maksimal {MAX_PDF_EXPORT_PAGES})."
+        ));
+    }
+
+    let ext = format.trim().to_ascii_lowercase();
+    if !PDF_EXTS.contains(&ext.as_str()) {
+        return Err("Format output halaman PDF hanya mendukung png, jpg, atau webp.".to_string());
+    }
+    if data.is_empty() || data.len() as u64 > MAX_IMAGE_FILE_BYTES {
+        return Err("Data gambar halaman PDF tidak valid atau terlalu besar.".to_string());
+    }
+
+    let canon_downloads = downloads_dir
+        .canonicalize()
+        .map_err(|e| format!("Folder Downloads tidak valid: {e}"))?;
+    let canon_export = export_dir
+        .canonicalize()
+        .map_err(|e| format!("Folder ekspor tidak ditemukan: {e}"))?;
+    if !canon_export.starts_with(&canon_downloads) || !canon_export.is_dir() {
+        return Err("Folder ekspor berada di luar folder Downloads.".to_string());
+    }
+
+    let stem = format!("halaman-{page_number:02}");
+    let dest = resolve_unique_destination_with_allowed(&canon_export, &stem, &ext, PDF_EXTS)?;
+    fs::write(&dest, data).map_err(|e| format!("Gagal menyimpan halaman {page_number}: {e}"))?;
+    Ok(dest)
+}
+
+pub async fn run_save_rendered_pdf_page(
+    app: &AppHandle,
+    export_dir: String,
+    page_number: u32,
+    format: String,
+    data: Vec<u8>,
+) -> Result<String, String> {
+    let downloads_dir = app
+        .path()
+        .download_dir()
+        .map_err(|e| format!("Gagal mengakses folder Downloads: {e}"))?;
+    tokio::task::spawn_blocking(move || {
+        let out = save_rendered_pdf_page_in(
+            &downloads_dir,
+            Path::new(&export_dir),
+            page_number,
+            &format,
+            &data,
+        )?;
+        Ok(out.to_string_lossy().into_owned())
+    })
+    .await
+    .map_err(|e| format!("Task penyimpanan halaman PDF gagal: {e}"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -433,5 +604,73 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn reads_valid_pdf_and_rejects_invalid_pdf_inputs() {
+        let dir = std::env::temp_dir().join(format!("unduhin_pdf_read_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dir).unwrap();
+
+        let valid = dir.join("doc.pdf");
+        fs::write(&valid, b"%PDF-1.4\n%%EOF").unwrap();
+        assert!(read_pdf_bytes_from_path(valid.to_str().unwrap()).is_ok());
+
+        let bad_magic = dir.join("fake.pdf");
+        fs::write(&bad_magic, b"NOTPDF").unwrap();
+        assert!(read_pdf_bytes_from_path(bad_magic.to_str().unwrap()).is_err());
+
+        let bad_ext = dir.join("doc.txt");
+        fs::write(&bad_ext, b"%PDF-1.4").unwrap();
+        assert!(read_pdf_bytes_from_path(bad_ext.to_str().unwrap()).is_err());
+
+        let empty = dir.join("empty.pdf");
+        fs::write(&empty, b"").unwrap();
+        assert!(read_pdf_bytes_from_path(empty.to_str().unwrap()).is_err());
+        assert!(read_pdf_bytes_from_path(dir.join("missing.pdf").to_str().unwrap()).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn prepares_pdf_export_dir_with_subfolder_and_anticollision() {
+        let dl = std::env::temp_dir().join(format!("unduhin_pdf_dl_{}", uuid::Uuid::new_v4()));
+        fs::create_dir_all(&dl).unwrap();
+
+        let single = prepare_pdf_export_dir_in(&dl, "C:\\docs\\Surat.pdf", 1).unwrap();
+        assert_eq!(single, dl);
+
+        let sub1 = prepare_pdf_export_dir_in(&dl, "C:\\docs\\Laporan.pdf", 3).unwrap();
+        assert_eq!(sub1.file_name().unwrap().to_str().unwrap(), "Laporan");
+        assert!(sub1.is_dir());
+
+        let sub2 = prepare_pdf_export_dir_in(&dl, "C:\\docs\\Laporan.pdf", 3).unwrap();
+        assert_eq!(sub2.file_name().unwrap().to_str().unwrap(), "Laporan (1)");
+        assert!(sub2.is_dir());
+
+        assert!(prepare_pdf_export_dir_in(&dl, "Laporan.pdf", 0).is_err());
+        assert!(prepare_pdf_export_dir_in(&dl, "Laporan.pdf", 51).is_err());
+
+        let _ = fs::remove_dir_all(&dl);
+    }
+
+    #[test]
+    fn saves_pdf_page_with_containment_and_format_allowlist() {
+        let root = std::env::temp_dir().join(format!("unduhin_pdf_save_{}", uuid::Uuid::new_v4()));
+        let dl = root.join("Downloads");
+        let outside = root.join("Outside");
+        fs::create_dir_all(&dl).unwrap();
+        fs::create_dir_all(&outside).unwrap();
+
+        let sub = prepare_pdf_export_dir_in(&dl, "Berkas.pdf", 2).unwrap();
+        let out = save_rendered_pdf_page_in(&dl, &sub, 1, "png", b"png-bytes").unwrap();
+        assert_eq!(out.file_name().unwrap().to_str().unwrap(), "halaman-01.png");
+        assert!(out.is_file());
+
+        // Traversal outside Downloads must be rejected
+        assert!(save_rendered_pdf_page_in(&dl, &outside, 1, "png", b"bad").is_err());
+        // Disallowed extension must be rejected
+        assert!(save_rendered_pdf_page_in(&dl, &sub, 2, "exe", b"mz").is_err());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

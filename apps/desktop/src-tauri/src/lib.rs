@@ -9,10 +9,13 @@ use engine::{
     check_for_engine_updates, get_engine_status, update_all_engines, EngineScope, EngineStatus,
     EngineUpdateCheck, EngineUpdateState,
 };
-use image_converter::{run_convert_images, ImageOutputFormat};
+use image_converter::{
+    run_convert_images, run_prepare_pdf_export_dir, run_read_pdf_bytes,
+    run_save_rendered_pdf_page, ImageOutputFormat,
+};
 use media_converter::{
-    cancel_active_media_convert, inspect_local_files_info, run_media_convert, LocalFileInfo,
-    MediaConvertState, MediaOutputFormat,
+    cancel_active_media_convert, inspect_local_files_info, inspect_media_file_info,
+    run_media_convert, LocalFileInfo, MediaConvertState, MediaFileInfo, MediaOutputFormat,
 };
 use tauri::{AppHandle, State};
 
@@ -56,6 +59,11 @@ fn inspect_local_files(paths: Vec<String>) -> Result<Vec<LocalFileInfo>, String>
 }
 
 #[tauri::command]
+async fn inspect_media_file(app: AppHandle, path: String) -> Result<MediaFileInfo, String> {
+    inspect_media_file_info(&app, path).await
+}
+
+#[tauri::command]
 async fn start_media_convert(
     app: AppHandle,
     state: State<'_, MediaConvertState>,
@@ -79,6 +87,31 @@ async fn convert_images(
     run_convert_images(&app, input_paths, format).await
 }
 
+#[tauri::command]
+async fn read_pdf_bytes(path: String) -> Result<Vec<u8>, String> {
+    run_read_pdf_bytes(path).await
+}
+
+#[tauri::command]
+async fn prepare_pdf_export_dir(
+    app: AppHandle,
+    pdf_path: String,
+    page_count: u32,
+) -> Result<String, String> {
+    run_prepare_pdf_export_dir(&app, pdf_path, page_count).await
+}
+
+#[tauri::command]
+async fn save_rendered_pdf_page(
+    app: AppHandle,
+    export_dir: String,
+    page_number: u32,
+    format: String,
+    data: Vec<u8>,
+) -> Result<String, String> {
+    run_save_rendered_pdf_page(&app, export_dir, page_number, format, data).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -93,9 +126,13 @@ pub fn run() {
             start_download,
             cancel_download,
             inspect_local_files,
+            inspect_media_file,
             start_media_convert,
             cancel_media_convert,
-            convert_images
+            convert_images,
+            read_pdf_bytes,
+            prepare_pdf_export_dir,
+            save_rendered_pdf_page
         ])
         .run(tauri::generate_context!())
         .expect("Gagal menjalankan aplikasi unduhin");

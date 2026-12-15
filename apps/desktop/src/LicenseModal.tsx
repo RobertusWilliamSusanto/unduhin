@@ -42,6 +42,12 @@ const COMPONENTS = [
     note: "Pustaka Rust murni untuk konversi gambar offline dan penggabungan gambar ke PDF tanpa dependensi C/sistem eksternal.",
     url: "https://crates.io/crates/image",
   },
+  {
+    name: "PDF.js (pdfjs-dist)",
+    license: "Apache-2.0 License",
+    note: "Renderer PDF lokal di WebView untuk mengekstrak halaman PDF menjadi gambar secara offline.",
+    url: "https://github.com/mozilla/pdf.js",
+  },
 ];
 
 export function LicenseModal({ open, onClose }: LicenseModalProps) {

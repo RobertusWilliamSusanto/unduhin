@@ -23,7 +23,12 @@ const BLOCKED_PLAYLIST_EXTS: &[&str] = &[
     "m3u8", "m3u", "pls", "txt", "concat", "ffconcat", "sdp", "asx",
 ];
 
-const ALLOWED_MEDIA_OUTPUT_EXTS: &[&str] = &["mp3", "m4a", "wav", "mp4"];
+const ALLOWED_MEDIA_OUTPUT_EXTS: &[&str] = &[
+    "mp4", "mkv", "mov", "webm", "mp3", "m4a", "wav", "flac", "ogg",
+];
+const MKV_COPY_AUDIO: &[&str] = &[
+    "aac", "opus", "vorbis", "mp3", "flac", "ac3", "eac3", "pcm_s16le",
+];
 
 #[derive(Clone, Debug, Serialize)]
 pub struct LocalFileInfo {
@@ -32,23 +37,50 @@ pub struct LocalFileInfo {
     pub size_bytes: u64,
 }
 
+#[derive(Clone, Debug, Serialize)]
+pub struct MediaFileInfo {
+    pub path: String,
+    pub name: String,
+    pub file_size_bytes: u64,
+    pub source_ext: String,
+    pub duration_secs: Option<f64>,
+    pub has_video: bool,
+    pub has_audio: bool,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+}
+
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "lowercase")]
 pub enum MediaOutputFormat {
+    Mp4,
+    Mkv,
+    Mov,
+    Webm,
     Mp3,
     M4a,
     Wav,
-    Mp4,
+    Flac,
+    Ogg,
 }
 
 impl MediaOutputFormat {
-    fn ext(self) -> &'static str {
+    pub fn ext(self) -> &'static str {
         match self {
+            Self::Mp4 => "mp4",
+            Self::Mkv => "mkv",
+            Self::Mov => "mov",
+            Self::Webm => "webm",
             Self::Mp3 => "mp3",
             Self::M4a => "m4a",
             Self::Wav => "wav",
-            Self::Mp4 => "mp4",
+            Self::Flac => "flac",
+            Self::Ogg => "ogg",
         }
+    }
+
+    pub fn is_video(self) -> bool {
+        matches!(self, Self::Mp4 | Self::Mkv | Self::Mov | Self::Webm)
     }
 }
 
@@ -71,9 +103,15 @@ pub struct MediaConvertState {
 }
 
 #[derive(Deserialize)]
+struct FfprobeDisposition {
+    attached_pic: Option<i32>,
+}
+
+#[derive(Deserialize)]
 struct FfprobeStream {
     codec_type: Option<String>,
     codec_name: Option<String>,
+    disposition: Option<FfprobeDisposition>,
 }
 
 #[derive(Deserialize)]
@@ -87,9 +125,32 @@ struct FfprobeOutput {
     format: Option<FfprobeFormat>,
 }
 
-struct ProbeInfo {
-    duration_secs: Option<f64>,
-    video_codec: Option<String>,
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProbeInfo {
+    pub duration_secs: Option<f64>,
+    pub has_video: bool,
+    pub has_audio: bool,
+    pub video_codec: Option<String>,
+    pub audio_codec: Option<String>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct AvailableEncoders {
+    pub h264: Option<&'static str>,
+    pub webm_video: Option<&'static str>,
+    pub ogg_audio: Option<&'static str>,
+}
+
+struct ConvertContext<'a> {
+    app: &'a AppHandle,
+    ffmpeg_exe: &'a Path,
+    ffprobe_exe: &'a Path,
+    source: &'a Path,
+    source_ext: &'a str,
+    format: MediaOutputFormat,
+    staging_dir: &'a Path,
+    job: &'a Arc<JobObject>,
+    cancelled: &'a Arc<AtomicBool>,
 }
 
 pub fn inspect_local_files_info(paths: Vec<String>) -> Result<Vec<LocalFileInfo>, String> {
@@ -132,12 +193,7 @@ pub fn validate_media_input(raw_path: &str) -> Result<PathBuf, String> {
         return Err("Path yang dipilih bukan file media yang valid.".to_string());
     }
 
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(str::to_ascii_lowercase)
-        .unwrap_or_default();
-
+    let ext = extract_lower_ext(&path);
     if BLOCKED_PLAYLIST_EXTS.contains(&ext.as_str()) {
         return Err("Format playlist atau skrip tidak diizinkan demi keamanan.".to_string());
     }
@@ -150,13 +206,81 @@ pub fn validate_media_input(raw_path: &str) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn extract_lower_ext(path: &Path) -> String {
+    path.extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default()
+}
+
+pub fn validate_conversion_target(
+    source_ext: &str,
+    has_video: bool,
+    has_audio: bool,
+    target: MediaOutputFormat,
+) -> Result<(), String> {
+    if source_ext.eq_ignore_ascii_case(target.ext()) {
+        return Err("Format tujuan sama dengan format file asal.".to_string());
+    }
+    if target.is_video() && !has_video {
+        return Err(
+            "File sumber tidak memiliki stream video sehingga tidak dapat dikonversi ke format video."
+                .to_string(),
+        );
+    }
+    if !target.is_video() && !has_audio {
+        return Err("File sumber tidak memiliki stream audio untuk dikonversi.".to_string());
+    }
+    Ok(())
+}
+
+pub fn parse_ffprobe_json(stdout: &[u8]) -> Result<ProbeInfo, String> {
+    let parsed: FfprobeOutput = serde_json::from_slice(stdout)
+        .map_err(|e| format!("Output ffprobe tidak valid: {e}"))?;
+
+    let duration_secs = parsed
+        .format
+        .and_then(|f| f.duration)
+        .and_then(|d| d.parse::<f64>().ok())
+        .filter(|d| d.is_finite() && *d > 0.0);
+
+    let mut video_codec = None;
+    let mut audio_codec = None;
+
+    if let Some(streams) = parsed.streams {
+        for stream in streams {
+            let is_attached_pic = stream
+                .disposition
+                .as_ref()
+                .and_then(|d| d.attached_pic)
+                .is_some_and(|v| v != 0);
+            match stream.codec_type.as_deref() {
+                Some("video") if !is_attached_pic && video_codec.is_none() => {
+                    video_codec = stream.codec_name.or_else(|| Some("unknown".to_string()));
+                }
+                Some("audio") if audio_codec.is_none() => {
+                    audio_codec = stream.codec_name.or_else(|| Some("unknown".to_string()));
+                }
+                _ => {}
+            }
+        }
+    }
+
+    Ok(ProbeInfo {
+        duration_secs,
+        has_video: video_codec.is_some(),
+        has_audio: audio_codec.is_some(),
+        video_codec,
+        audio_codec,
+    })
+}
+
 pub fn parse_ffmpeg_progress_us(line: &str) -> Option<u64> {
     let trimmed = line.trim();
     if let Some(val) = trimmed.strip_prefix("out_time_us=") {
         return val.trim().parse::<u64>().ok();
     }
     if let Some(val) = trimmed.strip_prefix("out_time_ms=") {
-        // Older FFmpeg builds emit out_time_ms in microseconds on -progress pipe:1
         return val.trim().parse::<u64>().ok();
     }
     None
@@ -171,20 +295,235 @@ pub fn compute_progress_percent(out_us: u64, duration_secs: Option<f64>) -> Opti
     Some(ratio.clamp(0.0, 99.9) as f32)
 }
 
-pub fn pick_h264_encoder(encoders_stdout: &str) -> Option<&'static str> {
-    let candidates = ["libx264", "libopenh264", "h264_mf"];
+pub fn pick_encoder(
+    encoders_stdout: &str,
+    stream_kind: char,
+    candidates: &[&'static str],
+) -> Option<&'static str> {
     for candidate in candidates {
         for line in encoders_stdout.lines() {
             let trimmed = line.trim_start();
-            if !trimmed.starts_with('V') {
+            if !trimmed.starts_with(stream_kind) {
                 continue;
             }
-            if line.split_whitespace().nth(1) == Some(candidate) {
-                return Some(candidate);
+            if line.split_whitespace().nth(1) == Some(*candidate) {
+                return Some(*candidate);
             }
         }
     }
     None
+}
+
+pub fn pick_h264_encoder(encoders_stdout: &str) -> Option<&'static str> {
+    pick_encoder(encoders_stdout, 'V', &["libx264", "libopenh264", "h264_mf"])
+}
+
+pub fn pick_webm_video_encoder(encoders_stdout: &str) -> Option<&'static str> {
+    pick_encoder(encoders_stdout, 'V', &["libvpx-vp9", "libvpx"])
+}
+
+pub fn pick_ogg_audio_encoder(encoders_stdout: &str) -> Option<&'static str> {
+    pick_encoder(encoders_stdout, 'A', &["libopus", "libvorbis"])
+}
+
+fn codec_in(codec: Option<&str>, allowed: &[&str]) -> bool {
+    codec.is_some_and(|c| allowed.iter().any(|a| c.eq_ignore_ascii_case(a)))
+}
+
+fn push_webm_audio_args(
+    args: &mut Vec<String>,
+    audio_codec: Option<&str>,
+    encoders: &AvailableEncoders,
+) -> Result<(), String> {
+    if codec_in(audio_codec, &["opus", "vorbis"]) {
+        args.extend(["-c:a".to_string(), "copy".to_string()]);
+        return Ok(());
+    }
+    match encoders.ogg_audio {
+        Some("libopus") => {
+            args.extend([
+                "-c:a".to_string(),
+                "libopus".to_string(),
+                "-b:a".to_string(),
+                "128k".to_string(),
+            ]);
+            Ok(())
+        }
+        Some("libvorbis") => {
+            args.extend([
+                "-c:a".to_string(),
+                "libvorbis".to_string(),
+                "-q:a".to_string(),
+                "4".to_string(),
+            ]);
+            Ok(())
+        }
+        _ => Err(
+            "Encoder Opus/Vorbis (libopus/libvorbis) tidak tersedia di FFmpeg ini.".to_string(),
+        ),
+    }
+}
+
+fn push_h264_or_copy(
+    args: &mut Vec<String>,
+    video_codec: Option<&str>,
+    copy_codecs: &[&str],
+    encoders: &AvailableEncoders,
+) -> Result<(), String> {
+    if codec_in(video_codec, copy_codecs) {
+        args.extend(["-c:v".to_string(), "copy".to_string()]);
+        return Ok(());
+    }
+    let enc = encoders.h264.ok_or_else(|| {
+        "Encoder video H.264 (libx264/libopenh264/h264_mf) tidak tersedia di FFmpeg ini."
+            .to_string()
+    })?;
+    args.extend([
+        "-c:v".to_string(),
+        enc.to_string(),
+        "-pix_fmt".to_string(),
+        "yuv420p".to_string(),
+    ]);
+    Ok(())
+}
+
+fn push_aac_or_copy(args: &mut Vec<String>, audio_codec: Option<&str>, copy_codecs: &[&str]) {
+    if codec_in(audio_codec, copy_codecs) {
+        args.extend(["-c:a".to_string(), "copy".to_string()]);
+    } else {
+        args.extend([
+            "-c:a".to_string(),
+            "aac".to_string(),
+            "-b:a".to_string(),
+            "192k".to_string(),
+        ]);
+    }
+}
+
+pub fn build_codec_args(
+    probe: &ProbeInfo,
+    target: MediaOutputFormat,
+    encoders: &AvailableEncoders,
+) -> Result<Vec<String>, String> {
+    let mut args = Vec::new();
+    let vcodec = probe.video_codec.as_deref();
+    let acodec = probe.audio_codec.as_deref();
+
+    if target.is_video() {
+        if !probe.has_video {
+            return Err(
+                "File sumber tidak memiliki stream video untuk dikonversi ke format video."
+                    .to_string(),
+            );
+        }
+        args.extend(["-map".to_string(), "0:v:0".to_string()]);
+        if probe.has_audio {
+            args.extend(["-map".to_string(), "0:a:0?".to_string()]);
+        } else {
+            args.push("-an".to_string());
+        }
+    }
+
+    match target {
+        MediaOutputFormat::Mp4 => {
+            push_h264_or_copy(&mut args, vcodec, &["h264", "hevc", "mpeg4"], encoders)?;
+            if probe.has_audio {
+                push_aac_or_copy(&mut args, acodec, &["aac", "mp3"]);
+            }
+            args.extend(["-movflags".to_string(), "+faststart".to_string()]);
+        }
+        MediaOutputFormat::Mov => {
+            push_h264_or_copy(&mut args, vcodec, &["h264", "hevc", "prores"], encoders)?;
+            if probe.has_audio {
+                push_aac_or_copy(&mut args, acodec, &["aac", "mp3", "alac", "pcm_s16le"]);
+            }
+            args.extend(["-movflags".to_string(), "+faststart".to_string()]);
+        }
+        MediaOutputFormat::Mkv => {
+            let mkv_v = &["h264", "hevc", "vp8", "vp9", "av1", "mpeg4"];
+            push_h264_or_copy(&mut args, vcodec, mkv_v, encoders)?;
+            if probe.has_audio {
+                push_aac_or_copy(&mut args, acodec, MKV_COPY_AUDIO);
+            }
+        }
+        MediaOutputFormat::Webm => {
+            if codec_in(vcodec, &["vp9", "vp8", "av1"]) {
+                args.extend(["-c:v".to_string(), "copy".to_string()]);
+            } else {
+                match encoders.webm_video {
+                    Some("libvpx-vp9") => args.extend([
+                        "-c:v".to_string(),
+                        "libvpx-vp9".to_string(),
+                        "-deadline".to_string(),
+                        "good".to_string(),
+                        "-cpu-used".to_string(),
+                        "4".to_string(),
+                        "-b:v".to_string(),
+                        "0".to_string(),
+                        "-crf".to_string(),
+                        "32".to_string(),
+                    ]),
+                    Some("libvpx") => args.extend([
+                        "-c:v".to_string(),
+                        "libvpx".to_string(),
+                        "-deadline".to_string(),
+                        "good".to_string(),
+                        "-cpu-used".to_string(),
+                        "4".to_string(),
+                        "-b:v".to_string(),
+                        "2M".to_string(),
+                    ]),
+                    _ => {
+                        return Err(
+                            "Encoder WEBM (libvpx-vp9/libvpx) tidak tersedia di FFmpeg ini."
+                                .to_string(),
+                        );
+                    }
+                }
+            }
+            if probe.has_audio {
+                push_webm_audio_args(&mut args, acodec, encoders)?;
+            }
+        }
+        MediaOutputFormat::Mp3 => {
+            args.extend([
+                "-vn".to_string(),
+                "-c:a".to_string(),
+                "libmp3lame".to_string(),
+                "-q:a".to_string(),
+                "2".to_string(),
+            ]);
+        }
+        MediaOutputFormat::M4a => {
+            args.push("-vn".to_string());
+            if codec_in(acodec, &["aac"]) {
+                args.extend(["-c:a".to_string(), "copy".to_string()]);
+            } else {
+                args.extend([
+                    "-c:a".to_string(),
+                    "aac".to_string(),
+                    "-b:a".to_string(),
+                    "192k".to_string(),
+                ]);
+            }
+        }
+        MediaOutputFormat::Wav => {
+            args.extend([
+                "-vn".to_string(),
+                "-c:a".to_string(),
+                "pcm_s16le".to_string(),
+            ]);
+        }
+        MediaOutputFormat::Flac => {
+            args.extend(["-vn".to_string(), "-c:a".to_string(), "flac".to_string()]);
+        }
+        MediaOutputFormat::Ogg => {
+            args.push("-vn".to_string());
+            push_webm_audio_args(&mut args, acodec, encoders)?;
+        }
+    }
+
+    Ok(args)
 }
 
 fn emit_convert_progress(
@@ -208,14 +547,14 @@ fn emit_convert_progress(
 async fn probe_media(
     ffprobe_exe: &Path,
     input_path: &Path,
-    job: &Arc<JobObject>,
-    cancelled: &Arc<AtomicBool>,
+    job: Option<&Arc<JobObject>>,
+    cancelled: Option<&Arc<AtomicBool>>,
 ) -> Result<ProbeInfo, String> {
     let args = vec![
         "-v".to_string(),
         "error".to_string(),
         "-show_entries".to_string(),
-        "format=duration:stream=codec_type,codec_name".to_string(),
+        "format=duration:stream=codec_type,codec_name:stream_disposition=attached_pic".to_string(),
         "-of".to_string(),
         "json".to_string(),
         "--".to_string(),
@@ -226,14 +565,16 @@ async fn probe_media(
     let child = cmd
         .spawn()
         .map_err(|e| format!("Gagal menjalankan ffprobe: {e}"))?;
-    attach_child_to_job(&child, job)?;
+    if let Some(j) = job {
+        attach_child_to_job(&child, j)?;
+    }
 
     let output = child
         .wait_with_output()
         .await
         .map_err(|e| format!("Gagal membaca hasil ffprobe: {e}"))?;
 
-    if cancelled.load(Ordering::SeqCst) {
+    if cancelled.is_some_and(|c| c.load(Ordering::SeqCst)) {
         return Err("Konversi dibatalkan oleh pengguna.".to_string());
     }
     if !output.status.success() {
@@ -242,32 +583,13 @@ async fn probe_media(
         return Err(format!("Gagal memeriksa file media: {detail}"));
     }
 
-    let parsed: FfprobeOutput = serde_json::from_slice(&output.stdout)
-        .map_err(|e| format!("Output ffprobe tidak valid: {e}"))?;
-
-    let duration_secs = parsed
-        .format
-        .and_then(|f| f.duration)
-        .and_then(|d| d.parse::<f64>().ok())
-        .filter(|d| d.is_finite() && *d > 0.0);
-
-    let video_codec = parsed.streams.and_then(|streams| {
-        streams
-            .into_iter()
-            .find(|s| s.codec_type.as_deref() == Some("video"))
-            .and_then(|s| s.codec_name)
-    });
-
-    Ok(ProbeInfo {
-        duration_secs,
-        video_codec,
-    })
+    parse_ffprobe_json(&output.stdout)
 }
 
-async fn detect_h264_encoder(
+async fn detect_available_encoders(
     ffmpeg_exe: &Path,
     job: &Arc<JobObject>,
-) -> Result<&'static str, String> {
+) -> Result<AvailableEncoders, String> {
     let args = vec!["-hide_banner".to_string(), "-encoders".to_string()];
     let mut cmd = configure_command(ffmpeg_exe, &args);
     let child = cmd
@@ -279,9 +601,49 @@ async fn detect_h264_encoder(
         .await
         .map_err(|e| format!("Gagal membaca encoder FFmpeg: {e}"))?;
     let stdout = String::from_utf8_lossy(&output.stdout);
-    pick_h264_encoder(&stdout).ok_or_else(|| {
-        "Encoder video H.264 (libx264/libopenh264/h264_mf) tidak tersedia di build FFmpeg ini."
-            .to_string()
+    Ok(AvailableEncoders {
+        h264: pick_h264_encoder(&stdout),
+        webm_video: pick_webm_video_encoder(&stdout),
+        ogg_audio: pick_ogg_audio_encoder(&stdout),
+    })
+}
+
+pub async fn inspect_media_file_info(
+    app: &AppHandle,
+    raw_path: String,
+) -> Result<MediaFileInfo, String> {
+    let source = validate_media_input(&raw_path)?;
+    let engine_status = get_engine_status(app)?;
+    if !engine_status.media_ready {
+        return Err(
+            "FFmpeg dan pustaka DLL belum tersedia. Pasang FFmpeg di tab Konversi Media dahulu."
+                .to_string(),
+        );
+    }
+    let paths = resolve_engine_paths(app)?;
+    let meta = std::fs::metadata(&source)
+        .map_err(|e| format!("Gagal membaca ukuran file '{}': {e}", source.display()))?;
+    let probe = probe_media(&paths.ffprobe, &source, None, None).await?;
+    if !probe.has_video && !probe.has_audio {
+        return Err("File tidak mengandung stream video maupun audio yang valid.".to_string());
+    }
+
+    let name = source
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or("media")
+        .to_string();
+
+    Ok(MediaFileInfo {
+        path: source.to_string_lossy().into_owned(),
+        name,
+        file_size_bytes: meta.len(),
+        source_ext: extract_lower_ext(&source),
+        duration_secs: probe.duration_secs,
+        has_video: probe.has_video,
+        has_audio: probe.has_audio,
+        video_codec: probe.video_codec,
+        audio_codec: probe.audio_codec,
     })
 }
 
@@ -292,6 +654,11 @@ pub async fn run_media_convert(
     format: MediaOutputFormat,
 ) -> Result<String, String> {
     let source = validate_media_input(&input_path)?;
+    let source_ext = extract_lower_ext(&source);
+    if source_ext.eq_ignore_ascii_case(format.ext()) {
+        return Err("Format tujuan sama dengan format file asal.".to_string());
+    }
+
     let engine_status = get_engine_status(app)?;
     if !engine_status.media_ready {
         return Err(
@@ -323,17 +690,19 @@ pub async fn run_media_convert(
         .join("staging")
         .join(uuid::Uuid::new_v4().to_string());
 
-    let result = execute_media_convert(
+    let ctx = ConvertContext {
         app,
-        &paths.ffmpeg,
-        &paths.ffprobe,
-        &source,
+        ffmpeg_exe: &paths.ffmpeg,
+        ffprobe_exe: &paths.ffprobe,
+        source: &source,
+        source_ext: &source_ext,
         format,
-        &staging_dir,
-        &job,
-        &cancelled,
-    )
-    .await;
+        staging_dir: &staging_dir,
+        job: &job,
+        cancelled: &cancelled,
+    };
+
+    let result = execute_media_convert(&ctx).await;
 
     job.terminate();
     {
@@ -354,29 +723,30 @@ pub async fn run_media_convert(
     result
 }
 
-#[allow(clippy::too_many_arguments)]
-async fn execute_media_convert(
-    app: &AppHandle,
-    ffmpeg_exe: &Path,
-    ffprobe_exe: &Path,
-    source: &Path,
-    format: MediaOutputFormat,
-    staging_dir: &Path,
-    job: &Arc<JobObject>,
-    cancelled: &Arc<AtomicBool>,
-) -> Result<String, String> {
-    tokio::fs::create_dir_all(staging_dir)
+async fn execute_media_convert(ctx: &ConvertContext<'_>) -> Result<String, String> {
+    tokio::fs::create_dir_all(ctx.staging_dir)
         .await
         .map_err(|e| format!("Gagal membuat folder staging: {e}"))?;
 
     emit_convert_progress(
-        app,
+        ctx.app,
         "probing",
         None,
-        "Memeriksa durasi dan codec file...",
+        "Memeriksa stream dan codec file...",
         None,
     );
-    let probe = probe_media(ffprobe_exe, source, job, cancelled).await?;
+    let probe = probe_media(
+        ctx.ffprobe_exe,
+        ctx.source,
+        Some(ctx.job),
+        Some(ctx.cancelled),
+    )
+    .await?;
+
+    validate_conversion_target(ctx.source_ext, probe.has_video, probe.has_audio, ctx.format)?;
+
+    let encoders = detect_available_encoders(ctx.ffmpeg_exe, ctx.job).await?;
+    let codec_args = build_codec_args(&probe, ctx.format, &encoders)?;
 
     let mut args = vec![
         "-hide_banner".to_string(),
@@ -385,64 +755,11 @@ async fn execute_media_convert(
         "-protocol_whitelist".to_string(),
         "file,pipe".to_string(),
         "-i".to_string(),
-        source.to_string_lossy().into_owned(),
+        ctx.source.to_string_lossy().into_owned(),
     ];
+    args.extend(codec_args);
 
-    match format {
-        MediaOutputFormat::Mp3 => {
-            args.extend([
-                "-vn".to_string(),
-                "-c:a".to_string(),
-                "libmp3lame".to_string(),
-                "-q:a".to_string(),
-                "2".to_string(),
-            ]);
-        }
-        MediaOutputFormat::M4a => {
-            args.extend([
-                "-vn".to_string(),
-                "-c:a".to_string(),
-                "aac".to_string(),
-                "-b:a".to_string(),
-                "192k".to_string(),
-            ]);
-        }
-        MediaOutputFormat::Wav => {
-            args.extend([
-                "-vn".to_string(),
-                "-c:a".to_string(),
-                "pcm_s16le".to_string(),
-            ]);
-        }
-        MediaOutputFormat::Mp4 => {
-            let Some(vcodec) = probe.video_codec.as_deref() else {
-                return Err(
-                    "File sumber tidak memiliki stream video untuk dikonversi ke MP4.".to_string(),
-                );
-            };
-            if vcodec.eq_ignore_ascii_case("h264") {
-                args.extend(["-c:v".to_string(), "copy".to_string()]);
-            } else {
-                let encoder = detect_h264_encoder(ffmpeg_exe, job).await?;
-                args.extend([
-                    "-c:v".to_string(),
-                    encoder.to_string(),
-                    "-pix_fmt".to_string(),
-                    "yuv420p".to_string(),
-                ]);
-            }
-            args.extend([
-                "-c:a".to_string(),
-                "aac".to_string(),
-                "-b:a".to_string(),
-                "192k".to_string(),
-                "-movflags".to_string(),
-                "+faststart".to_string(),
-            ]);
-        }
-    }
-
-    let staged_out = staging_dir.join(format!("output.{}", format.ext()));
+    let staged_out = ctx.staging_dir.join(format!("output.{}", ctx.format.ext()));
     args.extend([
         "-progress".to_string(),
         "pipe:1".to_string(),
@@ -451,18 +768,18 @@ async fn execute_media_convert(
     ]);
 
     emit_convert_progress(
-        app,
+        ctx.app,
         "converting",
         Some(0.0),
         "Mengonversi media dengan FFmpeg...",
         None,
     );
 
-    let mut cmd = configure_command(ffmpeg_exe, &args);
+    let mut cmd = configure_command(ctx.ffmpeg_exe, &args);
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("Gagal memulai FFmpeg: {e}"))?;
-    attach_child_to_job(&child, job)?;
+    attach_child_to_job(&child, ctx.job)?;
 
     let stdout = child
         .stdout
@@ -489,14 +806,14 @@ async fn execute_media_convert(
     let mut last_emit = Instant::now();
 
     while let Ok(Some(line)) = stdout_lines.next_line().await {
-        if cancelled.load(Ordering::SeqCst) {
+        if ctx.cancelled.load(Ordering::SeqCst) {
             break;
         }
         if let Some(us) = parse_ffmpeg_progress_us(&line) {
             let pct = compute_progress_percent(us, probe.duration_secs);
             if last_emit.elapsed() >= Duration::from_millis(120) {
                 emit_convert_progress(
-                    app,
+                    ctx.app,
                     "converting",
                     pct,
                     "Mengonversi media dengan FFmpeg...",
@@ -506,7 +823,7 @@ async fn execute_media_convert(
             }
         } else if line.trim() == "progress=end" {
             emit_convert_progress(
-                app,
+                ctx.app,
                 "converting",
                 Some(100.0),
                 "Menyelesaikan penulisan file...",
@@ -521,7 +838,7 @@ async fn execute_media_convert(
         .map_err(|e| format!("Gagal menunggu proses FFmpeg: {e}"))?;
     let stderr_text = stderr_task.await.unwrap_or_default();
 
-    if cancelled.load(Ordering::SeqCst) {
+    if ctx.cancelled.load(Ordering::SeqCst) {
         return Err("Konversi dibatalkan oleh pengguna.".to_string());
     }
     if !status.success() {
@@ -536,7 +853,8 @@ async fn execute_media_convert(
         return Err("File hasil konversi tidak ditemukan di folder staging.".to_string());
     }
 
-    let downloads_dir = app
+    let downloads_dir = ctx
+        .app
         .path()
         .download_dir()
         .map_err(|e| format!("Gagal mengakses folder Downloads: {e}"))?;
@@ -544,21 +862,22 @@ async fn execute_media_convert(
         .await
         .map_err(|e| format!("Gagal menyiapkan folder Downloads: {e}"))?;
 
-    let stem = source
+    let stem = ctx
+        .source
         .file_stem()
         .and_then(|s| s.to_str())
         .unwrap_or("unduhin_media");
     let dest = resolve_unique_destination_with_allowed(
         &downloads_dir,
         stem,
-        format.ext(),
+        ctx.format.ext(),
         ALLOWED_MEDIA_OUTPUT_EXTS,
     )?;
     move_to_downloads(&staged_out, &dest).await?;
 
     let dest_str = dest.to_string_lossy().into_owned();
     emit_convert_progress(
-        app,
+        ctx.app,
         "done",
         Some(100.0),
         "Konversi selesai.",
@@ -608,6 +927,78 @@ mod tests {
     }
 
     #[test]
+    fn parses_ffprobe_ignoring_attached_pic_cover_art() {
+        let json = br#"{
+            "streams": [
+                {"codec_type": "audio", "codec_name": "mp3", "disposition": {"attached_pic": 0}},
+                {"codec_type": "video", "codec_name": "mjpeg", "disposition": {"attached_pic": 1}}
+            ],
+            "format": {"duration": "123.45"}
+        }"#;
+        let probe = parse_ffprobe_json(json).unwrap();
+        assert!(!probe.has_video);
+        assert!(probe.has_audio);
+        assert_eq!(probe.video_codec, None);
+        assert_eq!(probe.audio_codec.as_deref(), Some("mp3"));
+        assert_eq!(probe.duration_secs, Some(123.45));
+    }
+
+    #[test]
+    fn rejects_audio_only_to_video_and_same_format() {
+        assert!(validate_conversion_target("mp3", false, true, MediaOutputFormat::Mp4).is_err());
+        assert!(validate_conversion_target("wav", false, true, MediaOutputFormat::Webm).is_err());
+        assert!(validate_conversion_target("mp4", true, true, MediaOutputFormat::Mp4).is_err());
+        assert!(validate_conversion_target("mp4", true, false, MediaOutputFormat::Mp3).is_err());
+        assert!(validate_conversion_target("mp4", true, true, MediaOutputFormat::Mkv).is_ok());
+        assert!(validate_conversion_target("mp3", false, true, MediaOutputFormat::Ogg).is_ok());
+    }
+
+    #[test]
+    fn builds_stream_copy_and_reencode_args_across_formats() {
+        let encoders = AvailableEncoders {
+            h264: Some("h264_mf"),
+            webm_video: Some("libvpx-vp9"),
+            ogg_audio: Some("libopus"),
+        };
+
+        let h264_probe = ProbeInfo {
+            duration_secs: Some(60.0),
+            has_video: true,
+            has_audio: true,
+            video_codec: Some("h264".to_string()),
+            audio_codec: Some("aac".to_string()),
+        };
+
+        let mkv_args = build_codec_args(&h264_probe, MediaOutputFormat::Mkv, &encoders).unwrap();
+        assert!(mkv_args.windows(2).any(|w| w == ["-c:v", "copy"]));
+        assert!(mkv_args.windows(2).any(|w| w == ["-c:a", "copy"]));
+
+        let mov_args = build_codec_args(&h264_probe, MediaOutputFormat::Mov, &encoders).unwrap();
+        assert!(mov_args.windows(2).any(|w| w == ["-c:v", "copy"]));
+        assert!(mov_args.windows(2).any(|w| w == ["-movflags", "+faststart"]));
+
+        let webm_args = build_codec_args(&h264_probe, MediaOutputFormat::Webm, &encoders).unwrap();
+        assert!(webm_args.windows(2).any(|w| w == ["-c:v", "libvpx-vp9"]));
+        assert!(webm_args.windows(2).any(|w| w == ["-cpu-used", "4"]));
+        assert!(webm_args.windows(2).any(|w| w == ["-c:a", "libopus"]));
+
+        let audio_probe = ProbeInfo {
+            duration_secs: Some(30.0),
+            has_video: false,
+            has_audio: true,
+            video_codec: None,
+            audio_codec: Some("mp3".to_string()),
+        };
+
+        let flac_args = build_codec_args(&audio_probe, MediaOutputFormat::Flac, &encoders).unwrap();
+        assert!(flac_args.contains(&"-vn".to_string()));
+        assert!(flac_args.windows(2).any(|w| w == ["-c:a", "flac"]));
+
+        let ogg_args = build_codec_args(&audio_probe, MediaOutputFormat::Ogg, &encoders).unwrap();
+        assert!(ogg_args.windows(2).any(|w| w == ["-c:a", "libopus"]));
+    }
+
+    #[test]
     fn parses_ffmpeg_progress_and_computes_percent() {
         assert_eq!(
             parse_ffmpeg_progress_us("out_time_us=15000000"),
@@ -627,16 +1018,19 @@ mod tests {
     }
 
     #[test]
-    fn picks_h264_encoder_across_lgpl_and_gpl_builds() {
-        let lgpl_list = " V..... h264_mf              H264 via MediaFoundation (codec h264)\n";
-        assert_eq!(pick_h264_encoder(lgpl_list), Some("h264_mf"));
-
-        let openh264_list = " V....D libopenh264          OpenH264 H.264 / AVC\n V..... h264_mf\n";
-        assert_eq!(pick_h264_encoder(openh264_list), Some("libopenh264"));
+    fn picks_lgpl_and_gpl_encoders() {
+        let list = "\
+ V..... h264_mf              H264 via MediaFoundation (codec h264)
+ V....D libvpx-vp9           libvpx VP9
+ A....D libopus              libopus Opus
+ A....D libvorbis            libvorbis
+";
+        assert_eq!(pick_h264_encoder(list), Some("h264_mf"));
+        assert_eq!(pick_webm_video_encoder(list), Some("libvpx-vp9"));
+        assert_eq!(pick_ogg_audio_encoder(list), Some("libopus"));
 
         let gpl_list = " V....D libx264              libx264 H.264\n V..... h264_mf\n";
         assert_eq!(pick_h264_encoder(gpl_list), Some("libx264"));
-
         assert_eq!(pick_h264_encoder(" A..... aac  AAC\n"), None);
     }
 }
