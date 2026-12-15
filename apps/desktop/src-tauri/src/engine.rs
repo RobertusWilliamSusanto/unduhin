@@ -720,9 +720,9 @@ async fn update_engines_inner(app: &AppHandle, scope: EngineScope) -> Result<Eng
     let need_deno = deno_remote.as_ref().is_some_and(|h| {
         !paths.deno.is_file() || manifest.deno_sha256.as_deref() != Some(h.as_str())
     });
-    let need_ffmpeg = ffmpeg_remote.as_ref().is_some_and(|h| {
-        !media_installed || manifest.ffmpeg_sha256.as_deref() != Some(h.as_str())
-    });
+    let need_ffmpeg = ffmpeg_remote
+        .as_ref()
+        .is_some_and(|h| !media_installed || manifest.ffmpeg_sha256.as_deref() != Some(h.as_str()));
 
     let total_steps = u8::from(need_ytdlp) + u8::from(need_deno) + u8::from(need_ffmpeg);
     if total_steps == 0 {
@@ -983,8 +983,8 @@ mod tests {
         {
             let file = File::create(&zip_path).unwrap();
             let mut zip = ZipWriter::new(file);
-            let opts = SimpleFileOptions::default()
-                .compression_method(zip::CompressionMethod::Stored);
+            let opts =
+                SimpleFileOptions::default().compression_method(zip::CompressionMethod::Stored);
 
             for (entry_path, body) in [
                 ("ffmpeg-master/bin/ffmpeg.exe", b"ff".as_slice()),
