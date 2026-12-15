@@ -272,26 +272,27 @@ pub fn compute_outdated_components(
     outdated
 }
 
-fn emit_progress(
-    app: &AppHandle,
-    component: &str,
-    stage: &str,
+struct ProgressPayload<'a> {
+    component: &'a str,
+    stage: &'a str,
     downloaded_bytes: u64,
     total_bytes: Option<u64>,
     step_index: u8,
     total_steps: u8,
-    message: &str,
-) {
+    message: &'a str,
+}
+
+fn emit_progress(app: &AppHandle, payload: ProgressPayload<'_>) {
     let _ = app.emit(
         "engine-setup-progress",
         EngineSetupProgress {
-            component: component.to_string(),
-            stage: stage.to_string(),
-            downloaded_bytes,
-            total_bytes,
-            step_index,
-            total_steps,
-            message: message.to_string(),
+            component: payload.component.to_string(),
+            stage: payload.stage.to_string(),
+            downloaded_bytes: payload.downloaded_bytes,
+            total_bytes: payload.total_bytes,
+            step_index: payload.step_index,
+            total_steps: payload.total_steps,
+            message: payload.message.to_string(),
         },
     );
 }
@@ -356,13 +357,15 @@ async fn download_and_verify(
 ) -> Result<(), String> {
     emit_progress(
         app,
-        component,
-        "downloading",
-        0,
-        None,
-        step_index,
-        total_steps,
-        &format!("Mengunduh {component}..."),
+        ProgressPayload {
+            component,
+            stage: "downloading",
+            downloaded_bytes: 0,
+            total_bytes: None,
+            step_index,
+            total_steps,
+            message: &format!("Mengunduh {component}..."),
+        },
     );
 
     let mut resp = client
@@ -400,13 +403,15 @@ async fn download_and_verify(
         if last_emit.elapsed() >= Duration::from_millis(120) {
             emit_progress(
                 app,
-                component,
-                "downloading",
-                downloaded,
-                total_bytes,
-                step_index,
-                total_steps,
-                &format!("Mengunduh {component}..."),
+                ProgressPayload {
+                    component,
+                    stage: "downloading",
+                    downloaded_bytes: downloaded,
+                    total_bytes,
+                    step_index,
+                    total_steps,
+                    message: &format!("Mengunduh {component}..."),
+                },
             );
             last_emit = Instant::now();
         }
@@ -419,13 +424,15 @@ async fn download_and_verify(
 
     emit_progress(
         app,
-        component,
-        "verifying",
-        downloaded,
-        total_bytes,
-        step_index,
-        total_steps,
-        &format!("Memverifikasi SHA-256 {component}..."),
+        ProgressPayload {
+            component,
+            stage: "verifying",
+            downloaded_bytes: downloaded,
+            total_bytes,
+            step_index,
+            total_steps,
+            message: &format!("Memverifikasi SHA-256 {component}..."),
+        },
     );
 
     let actual_hex = hex::encode(hasher.finalize());
@@ -501,10 +508,12 @@ fn extract_zip_binaries(
     Ok(extracted.into_values().collect())
 }
 
+pub type ExtractedBinaries = (Vec<(PathBuf, PathBuf)>, Vec<String>);
+
 pub fn extract_ffmpeg_shared_zip(
     zip_path: &Path,
     bin_dir: &Path,
-) -> Result<(Vec<(PathBuf, PathBuf)>, Vec<String>), String> {
+) -> Result<ExtractedBinaries, String> {
     let file = File::open(zip_path).map_err(|e| format!("Gagal membuka arsip ZIP: {e}"))?;
     let mut archive =
         zip::ZipArchive::new(file).map_err(|e| format!("Arsip ZIP tidak valid: {e}"))?;
@@ -689,13 +698,15 @@ async fn update_engines_inner(app: &AppHandle, scope: EngineScope) -> Result<Eng
 
     emit_progress(
         app,
-        "Checksum",
-        "verifying",
-        0,
-        None,
-        1,
-        1,
-        "Memeriksa checksum SHA-256 resmi...",
+        ProgressPayload {
+            component: "Checksum",
+            stage: "verifying",
+            downloaded_bytes: 0,
+            total_bytes: None,
+            step_index: 1,
+            total_steps: 1,
+            message: "Memeriksa checksum SHA-256 resmi...",
+        },
     );
 
     let ytdlp_remote = if want_ytdlp {
@@ -728,13 +739,15 @@ async fn update_engines_inner(app: &AppHandle, scope: EngineScope) -> Result<Eng
     if total_steps == 0 {
         emit_progress(
             app,
-            "Engine",
-            "done",
-            100,
-            Some(100),
-            1,
-            1,
-            "Semua komponen sudah versi terbaru.",
+            ProgressPayload {
+                component: "Engine",
+                stage: "done",
+                downloaded_bytes: 100,
+                total_bytes: Some(100),
+                step_index: 1,
+                total_steps: 1,
+                message: "Semua komponen sudah versi terbaru.",
+            },
         );
         return get_engine_status(app);
     }
@@ -779,13 +792,15 @@ async fn update_engines_inner(app: &AppHandle, scope: EngineScope) -> Result<Eng
 
         emit_progress(
             app,
-            "Deno",
-            "extracting",
-            0,
-            None,
-            step,
-            total_steps,
-            "Mengekstrak deno.exe...",
+            ProgressPayload {
+                component: "Deno",
+                stage: "extracting",
+                downloaded_bytes: 0,
+                total_bytes: None,
+                step_index: step,
+                total_steps,
+                message: "Mengekstrak deno.exe...",
+            },
         );
         let bin_dir_clone = paths.bin_dir.clone();
         let deno_zip_clone = deno_zip_tmp.clone();
@@ -821,13 +836,15 @@ async fn update_engines_inner(app: &AppHandle, scope: EngineScope) -> Result<Eng
 
         emit_progress(
             app,
-            "FFmpeg (LGPL)",
-            "extracting",
-            0,
-            None,
-            step,
-            total_steps,
-            "Mengekstrak FFmpeg dan pustaka DLL...",
+            ProgressPayload {
+                component: "FFmpeg (LGPL)",
+                stage: "extracting",
+                downloaded_bytes: 0,
+                total_bytes: None,
+                step_index: step,
+                total_steps,
+                message: "Mengekstrak FFmpeg dan pustaka DLL...",
+            },
         );
         let bin_dir_clone = paths.bin_dir.clone();
         let ffmpeg_zip_clone = ffmpeg_zip_tmp.clone();
@@ -849,13 +866,15 @@ async fn update_engines_inner(app: &AppHandle, scope: EngineScope) -> Result<Eng
 
     emit_progress(
         app,
-        "Semua Engine",
-        "done",
-        100,
-        Some(100),
-        total_steps,
-        total_steps,
-        "Komponen engine siap digunakan.",
+        ProgressPayload {
+            component: "Semua Engine",
+            stage: "done",
+            downloaded_bytes: 100,
+            total_bytes: Some(100),
+            step_index: total_steps,
+            total_steps,
+            message: "Komponen engine siap digunakan.",
+        },
     );
 
     get_engine_status(app)
