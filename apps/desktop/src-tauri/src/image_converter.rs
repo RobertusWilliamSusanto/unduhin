@@ -352,8 +352,8 @@ pub fn read_pdf_bytes_from_path(raw_path: &str) -> Result<Vec<u8>, String> {
     }
 
     let path = PathBuf::from(trimmed);
-    let meta = fs::metadata(&path)
-        .map_err(|_| format!("File PDF tidak ditemukan: {}", path.display()))?;
+    let meta =
+        fs::metadata(&path).map_err(|_| format!("File PDF tidak ditemukan: {}", path.display()))?;
     if !meta.is_file() {
         return Err(format!("Bukan file PDF yang valid: {}", path.display()));
     }

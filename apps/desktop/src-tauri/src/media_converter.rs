@@ -27,7 +27,14 @@ const ALLOWED_MEDIA_OUTPUT_EXTS: &[&str] = &[
     "mp4", "mkv", "mov", "webm", "mp3", "m4a", "wav", "flac", "ogg",
 ];
 const MKV_COPY_AUDIO: &[&str] = &[
-    "aac", "opus", "vorbis", "mp3", "flac", "ac3", "eac3", "pcm_s16le",
+    "aac",
+    "opus",
+    "vorbis",
+    "mp3",
+    "flac",
+    "ac3",
+    "eac3",
+    "pcm_s16le",
 ];
 
 #[derive(Clone, Debug, Serialize)]
@@ -235,8 +242,8 @@ pub fn validate_conversion_target(
 }
 
 pub fn parse_ffprobe_json(stdout: &[u8]) -> Result<ProbeInfo, String> {
-    let parsed: FfprobeOutput = serde_json::from_slice(stdout)
-        .map_err(|e| format!("Output ffprobe tidak valid: {e}"))?;
+    let parsed: FfprobeOutput =
+        serde_json::from_slice(stdout).map_err(|e| format!("Output ffprobe tidak valid: {e}"))?;
 
     let duration_secs = parsed
         .format
@@ -358,9 +365,9 @@ fn push_webm_audio_args(
             ]);
             Ok(())
         }
-        _ => Err(
-            "Encoder Opus/Vorbis (libopus/libvorbis) tidak tersedia di FFmpeg ini.".to_string(),
-        ),
+        _ => {
+            Err("Encoder Opus/Vorbis (libopus/libvorbis) tidak tersedia di FFmpeg ini.".to_string())
+        }
     }
 }
 
@@ -975,7 +982,9 @@ mod tests {
 
         let mov_args = build_codec_args(&h264_probe, MediaOutputFormat::Mov, &encoders).unwrap();
         assert!(mov_args.windows(2).any(|w| w == ["-c:v", "copy"]));
-        assert!(mov_args.windows(2).any(|w| w == ["-movflags", "+faststart"]));
+        assert!(mov_args
+            .windows(2)
+            .any(|w| w == ["-movflags", "+faststart"]));
 
         let webm_args = build_codec_args(&h264_probe, MediaOutputFormat::Webm, &encoders).unwrap();
         assert!(webm_args.windows(2).any(|w| w == ["-c:v", "libvpx-vp9"]));
