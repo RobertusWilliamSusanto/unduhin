@@ -135,6 +135,7 @@ pub fn parse_deno_sha256(content: &str) -> Result<String, String> {
     // Deno publishes Windows checksums via PowerShell Get-FileHash:
     // Algorithm : SHA256
     // Hash      : <64-HEX>
+    let mut saw_algo = false;
     let mut is_sha256_algo = false;
     for line in content.lines() {
         let trimmed = line.trim();
@@ -142,8 +143,9 @@ pub fn parse_deno_sha256(content: &str) -> Result<String, String> {
             let k = key.trim().to_ascii_lowercase();
             let v = val.trim();
             if k == "algorithm" {
+                saw_algo = true;
                 is_sha256_algo = v.eq_ignore_ascii_case("sha256");
-            } else if k == "hash" && (is_sha256_algo || is_hex_sha256(v)) && is_hex_sha256(v) {
+            } else if k == "hash" && (!saw_algo || is_sha256_algo) && is_hex_sha256(v) {
                 return Ok(v.to_ascii_lowercase());
             }
         }
@@ -379,7 +381,7 @@ async fn update_all_engines_inner(app: &AppHandle) -> Result<EngineStatus, Strin
         .get(YTDLP_SUM_URL)
         .send()
         .await
-        .and_then(|r| r.error_for_status())
+        .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("Gagal mengambil SHA2-256SUMS yt-dlp: {e}"))?
         .text()
         .await
@@ -413,7 +415,7 @@ async fn update_all_engines_inner(app: &AppHandle) -> Result<EngineStatus, Strin
         .get(DENO_SUM_URL)
         .send()
         .await
-        .and_then(|r| r.error_for_status())
+        .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("Gagal mengambil checksum Deno: {e}"))?
         .text()
         .await
@@ -468,7 +470,7 @@ async fn update_all_engines_inner(app: &AppHandle) -> Result<EngineStatus, Strin
         .get(FFMPEG_SUM_URL)
         .send()
         .await
-        .and_then(|r| r.error_for_status())
+        .and_then(reqwest::Response::error_for_status)
         .map_err(|e| format!("Gagal mengambil checksums.sha256 FFmpeg: {e}"))?
         .text()
         .await

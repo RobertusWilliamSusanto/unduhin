@@ -15,7 +15,6 @@ use crate::validator::{resolve_unique_destination, validate_youtube_url};
 
 #[cfg(windows)]
 mod job_object {
-    use std::ffi::c_void;
     use std::mem;
     use windows_sys::Win32::Foundation::{CloseHandle, HANDLE};
     use windows_sys::Win32::System::JobObjects::{
@@ -60,9 +59,9 @@ mod job_object {
             }
         }
 
-        pub fn assign_process(&self, process_handle: *mut c_void) -> Result<(), String> {
+        pub fn assign_process(&self, process_handle: HANDLE) -> Result<(), String> {
             unsafe {
-                let ok = AssignProcessToJobObject(self.raw as HANDLE, process_handle as HANDLE);
+                let ok = AssignProcessToJobObject(self.raw as HANDLE, process_handle);
                 if ok == 0 {
                     return Err(format!(
                         "Gagal mengikat child process ke Job Object: {}",
@@ -311,15 +310,15 @@ async fn inspect_video(
         }
     }
     if meta.is_live == Some(true)
-        || matches!(
-            meta.live_status.as_deref(),
-            Some("is_live" | "is_upcoming")
-        )
+        || matches!(meta.live_status.as_deref(), Some("is_live" | "is_upcoming"))
     {
         return Err("Siaran langsung (live) atau premiere mendatang tidak didukung.".to_string());
     }
     let has_drm = meta.has_drm == Some(true)
-        || matches!(meta.drm, Some(serde_json::Value::Bool(true) | serde_json::Value::String(_)));
+        || matches!(
+            meta.drm,
+            Some(serde_json::Value::Bool(true) | serde_json::Value::String(_))
+        );
     if has_drm {
         return Err("Video dilindungi DRM sehingga tidak dapat diunduh.".to_string());
     }
@@ -651,8 +650,7 @@ mod tests {
 
     #[test]
     fn parses_ytdlp_progress_template_lines() {
-        let (pct, spd, eta) =
-            parse_progress_line("UNDUHIN_PROG| 42.5%|  3.25MiB/s|00:12").unwrap();
+        let (pct, spd, eta) = parse_progress_line("UNDUHIN_PROG| 42.5%|  3.25MiB/s|00:12").unwrap();
         assert_eq!(pct, Some(42.5));
         assert_eq!(spd.as_deref(), Some("3.25MiB/s"));
         assert_eq!(eta.as_deref(), Some("00:12"));

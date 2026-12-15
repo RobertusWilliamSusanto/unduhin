@@ -47,7 +47,9 @@ pub fn validate_youtube_url(raw: &str) -> Result<String, String> {
         .map(str::to_ascii_lowercase)
         .ok_or_else(|| "Host URL tidak ditemukan.".to_string())?;
     if !ALLOWED_HOSTS.contains(&host.as_str()) {
-        return Err("Hanya domain resmi YouTube (youtube.com / youtu.be) yang didukung.".to_string());
+        return Err(
+            "Hanya domain resmi YouTube (youtube.com / youtu.be) yang didukung.".to_string(),
+        );
     }
 
     for (key, _) in parsed.query_pairs() {
@@ -89,7 +91,9 @@ pub fn validate_youtube_url(raw: &str) -> Result<String, String> {
             .find(|(k, _)| k == "v")
             .map(|(_, v)| v.into_owned())
             .filter(|id| is_valid_video_id(id))
-            .ok_or_else(|| "Parameter video (?v=...) tidak ditemukan atau tidak valid.".to_string())?
+            .ok_or_else(|| {
+                "Parameter video (?v=...) tidak ditemukan atau tidak valid.".to_string()
+            })?
     } else if let Some(rest) = path
         .strip_prefix("/shorts/")
         .or_else(|| path.strip_prefix("/embed/"))
@@ -101,7 +105,10 @@ pub fn validate_youtube_url(raw: &str) -> Result<String, String> {
             return Err("ID video YouTube tidak valid.".to_string());
         }
     } else {
-        return Err("Gunakan tautan video YouTube (/watch?v=..., /shorts/..., atau youtu.be/...).".to_string());
+        return Err(
+            "Gunakan tautan video YouTube (/watch?v=..., /shorts/..., atau youtu.be/...)."
+                .to_string(),
+        );
     };
 
     Ok(format!("https://www.youtube.com/watch?v={video_id}"))
@@ -112,10 +119,8 @@ pub fn sanitize_filename(title: &str) -> String {
     let mut last_was_space = false;
 
     for ch in title.chars() {
-        let forbidden = matches!(
-            ch,
-            '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|'
-        ) || (ch as u32) < 0x20
+        let forbidden = matches!(ch, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|')
+            || (ch as u32) < 0x20
             || ch as u32 == 0x7F;
 
         let mapped = if forbidden { ' ' } else { ch };
@@ -130,12 +135,12 @@ pub fn sanitize_filename(title: &str) -> String {
         }
     }
 
-    let trimmed = cleaned.trim_matches(|c: char| c == ' ' || c == '.');
+    let trimmed = cleaned.trim_matches([' ', '.']);
     let mut truncated = String::new();
     for ch in trimmed.chars().take(120) {
         truncated.push(ch);
     }
-    let final_stem = truncated.trim_matches(|c: char| c == ' ' || c == '.');
+    let final_stem = truncated.trim_matches([' ', '.']);
 
     if final_stem.is_empty() {
         return "unduhin_media".to_string();
@@ -168,10 +173,7 @@ pub fn resolve_unique_destination(
         };
 
         let rel = Path::new(&filename);
-        if rel
-            .components()
-            .any(|c| !matches!(c, Component::Normal(_)))
-        {
+        if rel.components().any(|c| !matches!(c, Component::Normal(_))) {
             return Err("Nama file output tidak aman.".to_string());
         }
 
@@ -243,7 +245,10 @@ mod tests {
         fs::create_dir_all(&dir).unwrap();
 
         let first = resolve_unique_destination(&dir, "Lagu Bagus", "mp3").unwrap();
-        assert_eq!(first.file_name().unwrap().to_str().unwrap(), "Lagu Bagus.mp3");
+        assert_eq!(
+            first.file_name().unwrap().to_str().unwrap(),
+            "Lagu Bagus.mp3"
+        );
         fs::write(&first, b"test").unwrap();
 
         let second = resolve_unique_destination(&dir, "Lagu Bagus", "mp3").unwrap();
