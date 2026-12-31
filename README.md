@@ -1,6 +1,6 @@
 # unduhin
 
-Aplikasi desktop Windows (Tauri v2) dan edisi CLI/Web Python untuk mengunduh video/audio YouTube serta mengonversi media, gambar, dan PDF langsung di komputer Anda tanpa iklan, tanpa akun, tanpa pelacakan, dan 100% gratis (Rp0).
+Aplikasi desktop Windows (Tauri v2) dan edisi CLI/Web Python untuk mengunduh video/audio YouTube serta mengonversi dan mengelola media, gambar, serta dokumen (`PDF`, `DOCX`, `XLSX`) langsung di komputer Anda tanpa iklan, tanpa akun, tanpa pelacakan, dan 100% gratis (Rp0).
 
 > **Navigasi Cepat:** [Unduh & Install untuk Windows (.exe)](#unduh--install-untuk-windows-exe) | [Cara Kerja Lazy Download](#cara-kerja-lazy-download) | [Edisi CLI & Web Python (Developer & Terminal)](#edisi-cli--web-python-developer--terminal)
 
@@ -26,6 +26,7 @@ Installer `.exe` tidak membundel biner pihak ketiga agar ukuran file tetap kecil
 | Fitur / Tab | Ukuran Unduhan Awal | Komponen yang Dipasang |
 | :--- | :--- | :--- |
 | **Gambar & PDF** *(100% Offline)* | **0 MB** (Langsung jalan) | Crate Rust murni (`image`, `pdf-writer`) dan `pdfjs-dist` lokal di dalam aplikasi. |
+| **Gabung Dokumen & Konversi PDF ↔ DOCX** *(100% Offline)* | **0 MB** (Langsung jalan) | Crate Rust murni (`lopdf`, `quick-xml`, `calamine`, `rust_xlsxwriter`); konversi `PDF ↔ DOCX` memakai System Bridge opsional ke **LibreOffice** atau **Microsoft Word** yang sudah terpasang di Windows. |
 | **Konversi Media** *(100% Offline)* | **~79 MB** (Saat pertama dipakai) | `ffmpeg.exe`, `ffprobe.exe`, dan pustaka DLL resmi dari build **FFmpeg LGPL shared** (`BtbN/FFmpeg-Builds`). |
 | **Unduh URL (YouTube)** | **~68 MB** tambahan *(atau ~147 MB jika FFmpeg belum terpasang)* | `yt-dlp.exe` dan runtime `deno.exe` resmi (plus FFmpeg jika belum ada). |
 
@@ -33,10 +34,13 @@ Untuk memeriksa pembaruan engine, buka modal **Kelola Engine** dari tombol statu
 
 ### Fitur Utama Aplikasi Desktop (`apps/desktop/`)
 
-- **Antarmuka Warm Cream & Sidebar Native:** Navigasi 2 kolom (`Unduh URL`, `Konversi Media`, `Gambar & PDF`) yang mempertahankan progres saat berpindah menu, disertai modal **Kelola Engine** dan **Tentang & Lisensi**.
+- **Antarmuka Warm Cream & Sidebar Native:** Navigasi 2 kolom (`Unduh URL`, `Konversi Media`, `Gambar & PDF`, `Gabung Dokumen`) yang mempertahankan progres saat berpindah menu, modal **Kelola Engine** dan **Tentang & Lisensi**, serta **Cek Update** aplikasi di footer sidebar (cek langsung ke redirect GitHub Releases tanpa batas REST API, auto-check sunyi tiap 24 jam, buka halaman rilis via `ShellExecuteW`).
 - **Tab 1 — Unduh URL:** Mengunduh video **MP4** atau audio **MP3** dari satu tautan `https://` domain resmi YouTube (menolak playlist, live stream, dan konten DRM) dengan isolasi proses dan tombol **Batal**.
 - **Tab 2 — Konversi Media 2 Arah (100% Offline):** Mendeteksi stream asli via `ffprobe` sehingga file audio tidak bisa memilih output video. Mendukung konversi video (`MP4`, `MKV`, `MOV`, `WEBM`) dan audio (`MP3`, `M4A`, `WAV`, `FLAC`, `OGG`) serta input `AVI`, dengan *stream copy* cepat untuk kontainer kompatibel dan pemutusan pohon proses via Windows Job Object saat dibatalkan.
 - **Tab 3 — Gambar & PDF 2 Arah (100% Offline):** Mengonversi antarformat `JPG`, `PNG`, `WEBP`, `BMP`, `ICO` (resize otomatis maksimal `256x256` untuk ICO), menggabungkan multi-gambar ke 1 `PDF` dengan kontrol urutan halaman (**Naik / Turun / Hapus**), serta mengekstrak halaman `PDF` ke gambar (`PNG`/`JPG`/`WEBP`, `150` atau `200 DPI`) secara sekuensial halaman per halaman agar hemat RAM.
+- **Tab 4 — Dokumen Lokal (100% Offline, 0 MB Tambahan):**
+  - **Gabung & Potong Sesama Format:** Gabung multi-file dan pilih rentang halaman **PDF** (*lossless* via `lopdf`), gabung isi teks & tabel **Word (`.docx`)** (`zip` + `quick-xml`), serta gabung worksheet **Excel (`.xlsx`)** dengan deduplikasi nama sheet otomatis maks 31 karakter dan filter rentang sheet opsional (`calamine` + `rust_xlsxwriter`).
+  - **Konversi PDF ↔ DOCX (System Bridge):** Opsional tanpa membundel Office/LibreOffice. `DOCX → PDF` mengutamakan **LibreOffice** (`soffice.exe` profil sementara `file:///...`), sedangkan `PDF → DOCX` mengutamakan **Microsoft Word** (COM via PowerShell tanpa interpolasi path, anti-hang, pembersihan `ReleaseComObject`), dengan timeout `120` detik dan isolasi Windows Job Object.
 
 ### Catatan Legal & Lisensi
 

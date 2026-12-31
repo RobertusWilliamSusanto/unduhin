@@ -38,3 +38,7 @@ To comply with open-source licensing and keep the Windows installer clean, `undu
 - **tauri-plugin-dialog** — MIT OR Apache-2.0
 - **image** (`image-rs/image`) — MIT OR Apache-2.0
 - **pdf-writer** (`typst/pdf-writer`) — MIT OR Apache-2.0
+- **lopdf** (`J-F-Liu/lopdf`) — MIT License (https://crates.io/crates/lopdf)
+- **quick-xml** (`tafia/quick-xml`) — MIT License (https://crates.io/crates/quick-xml)
+- **calamine** (`tafia/calamine`) — MIT License (https://crates.io/crates/calamine)
+- **rust_xlsxwriter** (`jmcnamara/rust_xlsxwriter`) — MIT OR Apache-2.0 (https://crates.io/crates/rust_xlsxwriter)

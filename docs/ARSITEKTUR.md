@@ -590,19 +590,24 @@ Desktop Edition berjalan sebagai aplikasi Windows native tanpa server HTTP lokal
 ```mermaid
 flowchart TB
     subgraph UI["Frontend WebView2 (React + TypeScript + pdfjs-dist Worker)"]
-        Sidebar["Sidebar Navigasi & Modal Kelola Engine"]
+        Sidebar["Sidebar Navigasi, Cek Update & Modal Kelola Engine"]
         PdfRender["Renderer Halaman PDF Sekuensial (Canvas -> Blob)"]
+        DocUI["DocumentToolsTab (Gabung/Potong & Konversi PDF/DOCX)"]
     end
 
     subgraph Rust["Backend Rust (Tauri v2 IPC)"]
         Val["validator.rs (URL, Nama File Windows, Path Containment)"]
         Eng["engine.rs (Lazy Download, SHA-256, engine-state.json)"]
+        Upd["app_updater.rs (Redirect Policy::none, SemVer, ShellExecuteW)"]
         Dl["downloader.rs & media_converter.rs (Windows Job Object)"]
         Img["image_converter.rs (image 0.25 + pdf-writer 0.16)"]
+        Doc["doc_tools.rs (lopdf + quick-xml + calamine + rust_xlsxwriter)"]
+        Bridge["doc_converter.rs (System Bridge + Job Object)"]
     end
 
     subgraph Subproc["Subprocess Lokal Terisolasi (CREATE_NO_WINDOW, Tanpa Shell)"]
         Bin["yt-dlp.exe + deno.exe + ffmpeg.exe + ffprobe.exe (*.dll)"]
+        SysDoc["Opsional: soffice.exe / MS Word COM (PowerShell env var)"]
     end
 
     subgraph Disk["Disk Lokal Pengguna"]
@@ -610,22 +615,30 @@ flowchart TB
         Downloads[("Folder Downloads Pengguna")]
     end
 
-    subgraph Net["Internet Publik (Hanya Tab Unduh URL / Kelola Engine)"]
-        GitHub["GitHub Releases Langsung (Checksum & Biner Resmi)"]
+    subgraph Net["Internet Publik (Hanya Tab Unduh URL / Cek Update / Kelola Engine)"]
+        GitHub["GitHub Releases Langsung (Checksum, Tag & Biner Resmi)"]
         YouTube["Server YouTube (HTTPS)"]
     end
 
     Sidebar -->|"Tauri IPC invoke()"| Val
     Sidebar -->|"Tauri IPC invoke()"| Eng
+    Sidebar -->|"Tauri IPC invoke()"| Upd
     PdfRender -->|"Bytes halaman PNG/JPG/WEBP"| Img
+    DocUI -->|"Path file + range opsional"| Doc
+    DocUI -->|"Path file + target format"| Bridge
     Val --> Dl
     Dl -->|"Array args + Job Object"| Bin
+    Bridge -->|"Array args / env var + Job Object"| SysDoc
     Eng -->|"Unduh & verifikasi SHA-256"| GitHub
+    Upd -->|"HEAD/GET /releases/latest"| GitHub
     Eng -->|"Ekstrak aman (zip-slip guard)"| AppData
     Bin -->|"HTTPS (strict YouTube only)"| YouTube
     Bin -->|"Output staging"| AppData
+    SysDoc -->|"Output staging"| AppData
     Dl -->|"Validasi ekstensi & pindah"| Downloads
     Img -->|"Path containment"| Downloads
+    Doc -->|"Path containment"| Downloads
+    Bridge -->|"Path containment"| Downloads
 ```
 
 ### 22.3 Lazy Download, FFmpeg LGPL Shared & Smart Update SHA-256
@@ -634,7 +647,7 @@ flowchart TB
 - **URL Langsung Tanpa GitHub REST API:** Seluruh aset dan file checksum diambil melalui URL rilis langsung (`/releases/latest/download/...` untuk `yt-dlp` dan `deno`, serta `/releases/download/latest/` untuk `BtbN/FFmpeg-Builds`) sehingga bebas batas 60 request/jam.
 - **FFmpeg LGPL Shared (`~79 MB`):** `engine.rs` mengunduh `ffmpeg-master-latest-win64-lgpl-shared.zip`, memverifikasi SHA-256 terhadap `checksums.sha256`, mengekstrak hanya `ffmpeg.exe`, `ffprobe.exe`, dan `*.dll` dari folder `bin/` dengan proteksi zip-slip (`enclosed_name()`), serta menghapus `.dll` lama (`cleanup_stale_dlls`) setelah update.
 - **Kesiapan Bertahap (`EngineStatus`) & `engine-state.json`:**
-  - `Gambar & PDF` siap dipakai pada **0 MB** tanpa biner eksternal.
+  - `Gambar & PDF` dan `Gabung Dokumen` (gabung/potong sesama format) siap dipakai pada **0 MB** tanpa biner eksternal; konversi `PDF ↔ DOCX` opsional melalui LibreOffice atau Microsoft Word yang sudah terpasang.
   - `media_ready` memeriksa keberadaan `ffmpeg.exe`, `ffprobe.exe`, dan seluruh `.dll` yang tercatat di `bin/engine-state.json`.
   - `youtube_ready` mensyaratkan `yt-dlp.exe`, `deno.exe`, dan `media_ready`.
   - `check_engine_updates` hanya mengunduh berkas teks checksum resmi dan membandingkannya dengan hash lokal di `engine-state.json`; `update_engines` dengan `scope: "installed"` hanya mengunduh komponen yang berubah.
