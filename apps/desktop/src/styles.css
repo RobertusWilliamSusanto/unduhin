@@ -816,6 +816,217 @@ button:disabled {
   flex-wrap: wrap;
 }
 
+/* Document Merge & Split */
+.doc-mode-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.doc-note {
+  margin: 0 0 14px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-card);
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.doc-file-list {
+  list-style: none;
+  margin: 0 0 14px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.doc-file-item {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  background: var(--bg-canvas);
+  border: 1px solid var(--border-card);
+  border-radius: 9px;
+  padding: 9px 11px;
+}
+
+.doc-file-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.doc-count-badge {
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--bg-subtle);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-card);
+  flex-shrink: 0;
+}
+
+.doc-count-warn {
+  background: var(--warn-bg);
+  color: var(--warn-text);
+  border-color: var(--warn-border);
+}
+
+.doc-range-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.doc-range-label {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  min-width: 108px;
+}
+
+.doc-range-input {
+  width: 190px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--border-card);
+  background: var(--bg-card);
+  color: var(--text-primary);
+  font-size: 0.82rem;
+}
+
+.doc-range-input:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+.doc-sheet-preview {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 280px;
+}
+
+.doc-output-row {
+  margin-top: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.doc-output-field {
+  flex: 1 1 260px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.doc-output-input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.doc-ext-suffix {
+  font-family: var(--font-mono);
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-card);
+  border-radius: 8px;
+  padding: 10px 11px;
+  flex-shrink: 0;
+}
+
+.sidebar-update-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px;
+}
+
+.sidebar-update-btn {
+  border: 1px solid var(--border-sidebar);
+  background: transparent;
+  color: var(--text-secondary);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.sidebar-update-btn:hover:not(:disabled) {
+  background: var(--bg-subtle-hover);
+  color: var(--text-primary);
+}
+
+.sidebar-update-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  background: var(--accent-tint);
+  border: 1px solid rgba(21, 122, 94, 0.25);
+  color: var(--accent-tint-text);
+  font-size: 0.77rem;
+}
+
+.sidebar-update-text {
+  line-height: 1.35;
+}
+
+.sidebar-update-status {
+  margin: 0;
+  padding: 0 4px;
+  font-size: 0.73rem;
+  color: var(--text-secondary);
+}
+
+.sidebar-update-error {
+  color: var(--danger-text);
+}
+
+.doc-subtool-row {
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border-card);
+}
+
+.doc-bridge-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: var(--bg-subtle);
+  border: 1px solid var(--border-card);
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+}
+
+.doc-bridge-label {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
 code {
   font-family: var(--font-mono);
 }

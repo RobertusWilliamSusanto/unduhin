@@ -568,18 +568,22 @@ Semua komponen aplikasi, infrastruktur pendukung, dan dependensi **wajib gratis 
 Desktop Edition berjalan sebagai aplikasi Windows native tanpa server HTTP lokal: antarmuka **React 19 + TypeScript + Vite** berkomunikasi langsung dengan backend **Rust (Tauri v2)** melalui Tauri IPC (`invoke` dan event `listen`).
 
 - **Frontend (`apps/desktop/src/`):**
-  - `App.tsx` & `styles.css`: Sistem desain **Warm Cream** (`#FAF7F2`) dengan layout 2 kolom (sidebar kiri tetap `232px` `#F1ECE3` + kanvas kerja kanan, responsif `< 760px`). Mempertahankan 3 panel ter-mount (`Unduh URL`, `Konversi Media`, `Gambar & PDF`) agar progres tugas tidak hilang saat berpindah menu.
+  - `App.tsx` & `styles.css`: Sistem desain **Warm Cream** (`#FAF7F2`) dengan layout 2 kolom (sidebar kiri tetap `232px` `#F1ECE3` + kanvas kerja kanan, responsif `< 760px`). Mempertahankan 4 panel ter-mount (`Unduh URL`, `Konversi Media`, `Gambar & PDF`, `Gabung Dokumen`) agar progres tugas tidak hilang saat berpindah menu.
   - `EngineModal.tsx`: Modal **Kelola Engine** yang menampung cek pembaruan SHA-256 (`Cek Pembaruan`) dan pemasangan engine per fitur.
   - `MediaConvertTab.tsx`: UI konversi media 2 arah dinamis (`[Format Asal] -> [Format Tujuan]`) yang memicu inspeksi stream `ffprobe` saat file dipilih.
   - `ImageConvertTab.tsx`: UI konversi gambar 2 arah dengan pengurutan halaman (**Naik/Turun/Hapus**) dan renderer PDF lokal `pdfjs-dist` (`Apache-2.0`).
-  - `LicenseModal.tsx`: Modal atribusi lisensi terbuka (`unduhin`, `Tauri v2`, `yt-dlp`, `FFmpeg LGPL Shared`, `Deno`, `image`, `pdf-writer`, `pdfjs-dist`).
+  - `DocumentToolsTab.tsx`: UI penggabungan sesama format (`PDF`, `Word (.docx)`, `Excel (.xlsx)`), pemotongan rentang halaman/sheet 100% offline, serta sub-mode konversi **PDF ↔ DOCX** via bridge aplikasi sistem (`LibreOffice` / `Microsoft Word`).
+  - `LicenseModal.tsx`: Modal atribusi lisensi terbuka (`unduhin`, `Tauri v2`, `yt-dlp`, `FFmpeg LGPL Shared`, `Deno`, `image`, `pdf-writer`, `pdfjs-dist`, `lopdf`, `quick-xml`, `calamine`, `rust_xlsxwriter`).
 - **Backend Rust (`apps/desktop/src-tauri/src/`):**
-  - `lib.rs`: Menginisialisasi `tauri-plugin-dialog` (izin minimal `dialog:allow-open`), state (`DownloadState`, `EngineUpdateState`, `MediaConvertState`), dan mendaftarkan 13 command IPC (`check_engine_status`, `check_engine_updates`, `update_engines`, `start_download`, `cancel_download`, `inspect_local_files`, `inspect_media_file`, `start_media_convert`, `cancel_media_convert`, `convert_images`, `read_pdf_bytes`, `prepare_pdf_export_dir`, `save_rendered_pdf_page`).
+  - `lib.rs`: Menginisialisasi `tauri-plugin-dialog` (izin minimal `dialog:allow-open`), state (`DownloadState`, `EngineUpdateState`, `MediaConvertState`), dan mendaftarkan 19 command IPC (`check_engine_status`, `check_engine_updates`, `update_engines`, `start_download`, `cancel_download`, `inspect_local_files`, `inspect_media_file`, `start_media_convert`, `cancel_media_convert`, `convert_images`, `read_pdf_bytes`, `prepare_pdf_export_dir`, `save_rendered_pdf_page`, `inspect_document_files`, `merge_and_split_documents`, `check_app_update`, `open_release_url`, `check_doc_bridge_status`, `convert_document`).
   - `validator.rs`: Validasi URL `https://` domain resmi YouTube (tolak userinfo, port kustom, backslash, playlist, live), sanitasi nama file Windows (hapus karakter terlarang, blokir device name `CON`/`NUL`/`COM*`/`LPT*`), dan anti-collision `(1)`, `(2)` di folder `Downloads`.
   - `engine.rs`: Lazy downloader & updater SHA-256 ke `app_local_data_dir()/bin/`.
   - `downloader.rs`: Eksekusi unduhan YouTube via `yt-dlp.exe` + `deno.exe` + `ffmpeg.exe` dengan Windows Job Object.
   - `media_converter.rs`: Inspeksi stream `ffprobe.exe` dan konversi media lokal 2 arah via `ffmpeg.exe`.
   - `image_converter.rs`: Pemrosesan gambar & penggabungan PDF murni Rust (`image` + `pdf-writer`) serta validasi/penyimpanan hasil render halaman PDF.
+  - `doc_tools.rs`: Penggabungan sesama format & pemilihan halaman/sheet murni Rust (`lopdf`, `zip` + `quick-xml`, `calamine` + `rust_xlsxwriter`) tanpa ketergantungan Office/LibreOffice.
+  - `doc_converter.rs`: System Bridge PDF ↔ DOCX 0 MB yang mendeteksi `soffice.exe` (LibreOffice) dan registrasi COM `Word.Application` (Microsoft Word) dengan isolasi `JobObject`, profil LibreOffice URI (`file:///C:/...`), serta PowerShell COM anti-hang (`Visible=$false`, `DisplayAlerts=0`, `ConfirmConversions=$false`, `ReadOnly=$true`, `ReleaseComObject`).
+  - `app_updater.rs`: Pengecek versi aplikasi tanpa batas GitHub REST API (`HEAD`/`GET` dengan `Policy::none()` ke `/releases/latest`), perbandingan SemVer, validasi ketat prefix URL rilis, dan peluncuran browser default aman via `ShellExecuteW`.
 
 ### 22.2 Diagram Arsitektur & Batas Kepercayaan
 
@@ -653,7 +657,17 @@ flowchart TB
   - CSP mengunci seluruh skrip, style, dan koneksi jaringan ke `'self'` (`default-src 'self'; script-src 'self'; worker-src 'self' blob:; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' ipc: http://ipc.localhost; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; object-src 'none'`).
   - Capabilities hanya memberi izin minimal `core:default`, `core:event:default`, dan `dialog:allow-open`.
 
-### 22.6 CI/CD Monorepo & Rilis Otomatis
+### 22.6 Gabung & Potong Dokumen Sesama Format (100% Pure Rust, Offline)
+
+- **Zero IPC Byte Transfer & Zero Office Dependency:** Frontend hanya mengirim path file, `page_range` opsional, dan nama file output ke Rust (`inspect_document_files`, `merge_and_split_documents`). Seluruh operasi berjalan di backend Rust tanpa LibreOffice, Microsoft Word, maupun PowerShell COM.
+- **PDF -> PDF (`lopdf 0.48`):** Mendukung penggabungan multi-file dan pemotongan/pemilihan halaman per file (`parse_page_ranges`, *lossless* tanpa rasterisasi). PDF terenkripsi ditolak dengan pesan ramah pengguna tanpa panic.
+- **DOCX -> DOCX (`zip` + `quick-xml 0.43`):** Menggunakan `.docx` pertama sebagai wadah gaya/struktur utama, menyisipkan pemisah halaman (`<w:br w:type="page"/>`), dan menggabungkan elemen isi `<w:body>` (kecuali `<w:sectPr>` akhir) dari file berikutnya. Unmapped media/drawing/pict dilewati aman agar hasil tetap valid.
+- **XLSX -> XLSX (`calamine 0.41` + `rust_xlsxwriter 0.107`):** Menggabungkan sheet dari satu atau lebih workbook dengan filter rentang sheet opsional serta deduplikasi nama sheet otomatis (misal `Sheet1 (2)`) dalam batas maksimal **31 karakter**.
+- **Guardrails Keamanan (`doc_tools.rs`):** Validasi magic bytes (`%PDF-` dan `PK\x03\x04`), verifikasi entri ZIP wajib (`word/document.xml` / `xl/workbook.xml`), batas anti-*zip bomb*, batas `50 MB`/file, `50` file/batch, `1000` halaman output (PDF), `200` sheet output (XLSX), staging `app_local_data_dir()/staging/<uuid>/` dengan cleanup retry, serta output eksklusif di folder `Downloads` dengan *canonical path containment* dan anti-collision `(1)`, `(2)`.
+- **System Bridge PDF ↔ DOCX (`doc_converter.rs`):** Fitur opsional 0 MB biner tambahan. `DOCX -> PDF` mengutamakan LibreOffice (`-env:UserInstallation=file:///...`) lalu fallback MS Word COM; `PDF -> DOCX` mengutamakan MS Word COM (tanpa interpolasi path, via environment variable `UNDUHIN_*`, `Visible=$false`, `DisplayAlerts=0`, `ConfirmConversions=$false`, `ReadOnly=$true`, `ReleaseComObject` di `finally`) lalu fallback LibreOffice (`--infilter=writer_pdf_import`). Dijalankan dengan `CREATE_NO_WINDOW`, `JobObject`, dan timeout `120` detik.
+- **Cek Update Aplikasi (`app_updater.rs`):** Menggunakan `reqwest` `Policy::none()` + timeout `10` detik ke `/releases/latest` (tanpa GitHub REST API), menangani redirect tanpa `/releases/tag/` sebagai belum ada rilis baru, dan membuka tautan tervalidasi via `ShellExecuteW` tanpa menambah izin `shell:allow-open` di `capabilities/default.json`.
+
+### 22.7 CI/CD Monorepo & Rilis Otomatis
 
 - **Verifikasi PR/Push (`.github/workflows/desktop-ci.yml`):** Menjalankan `npm ci`, `npm run build` (`tsc --noEmit && vite build`), `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, dan `cargo test` pada runner `windows-latest`.
 - **Rilis Tag `v*` (`.github/workflows/release.yml`):** Job `build-desktop` pada `windows-latest` membangun bundel `nsis` (`unduhin_0.1.0_x64-setup.exe`) melalui `tauri-apps/tauri-action@v0` dengan `releaseDraft: true`, terstruktur untuk dapat berjalan paralel bersama job `apps/android/` di masa depan.

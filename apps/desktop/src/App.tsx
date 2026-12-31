@@ -7,12 +7,24 @@ import {
   type EngineStatus,
   type EngineUpdateCheck,
 } from "./EngineModal";
+import { DocumentToolsTab } from "./DocumentToolsTab";
 import { ImageConvertTab } from "./ImageConvertTab";
 import { LicenseModal } from "./LicenseModal";
 import { type EngineSetupProgress, MediaConvertTab } from "./MediaConvertTab";
 
 type DownloadFormat = "mp3" | "mp4";
-type ActiveTab = "download" | "media" | "image";
+type ActiveTab = "download" | "media" | "image" | "document";
+
+interface AppUpdateInfo {
+  current_version: string;
+  latest_version: string;
+  has_update: boolean;
+  release_url: string;
+}
+
+const APP_VERSION_FALLBACK = "0.1.0";
+const UPDATE_CHECK_STORAGE_KEY = "unduhin_last_update_check_ms";
+const UPDATE_CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 
 interface DownloadProgress {
   stage: string;
@@ -48,6 +60,13 @@ export default function App() {
   const [showLicenses, setShowLicenses] = useState(false);
   const [showEngineModal, setShowEngineModal] = useState(false);
 
+  const [checkingAppUpdate, setCheckingAppUpdate] = useState(false);
+  const [appUpdateInfo, setAppUpdateInfo] = useState<AppUpdateInfo | null>(null);
+  const [appUpdateStatus, setAppUpdateStatus] = useState<{
+    kind: "idle" | "latest" | "error";
+    message: string;
+  }>({ kind: "idle", message: "" });
+
   const runEngineInstall = useCallback(async (scope: EngineScope) => {
     setEngineUpdating(true);
     setEngineError(null);
@@ -82,6 +101,57 @@ export default function App() {
     }
   }, [checkingUpdates, engineUpdating]);
 
+  const handleCheckAppUpdate = useCallback(
+    async (silent: boolean) => {
+      if (checkingAppUpdate) return;
+      if (!silent) {
+        setCheckingAppUpdate(true);
+        setAppUpdateStatus({ kind: "idle", message: "" });
+      }
+      try {
+        localStorage.setItem(UPDATE_CHECK_STORAGE_KEY, String(Date.now()));
+      } catch {
+        // ignore storage errors
+      }
+      try {
+        const info = await invoke<AppUpdateInfo>("check_app_update");
+        setAppUpdateInfo(info);
+        if (!silent && !info.has_update) {
+          setAppUpdateStatus({
+            kind: "latest",
+            message: `Sudah versi terbaru (v${info.current_version})`,
+          });
+        }
+      } catch (err) {
+        if (!silent) {
+          const msg = typeof err === "string" ? err : String(err);
+          setAppUpdateStatus({
+            kind: "error",
+            message: msg.toLowerCase().includes("offline")
+              ? "Gagal mengecek update (offline)"
+              : msg,
+          });
+        }
+      } finally {
+        if (!silent) {
+          setCheckingAppUpdate(false);
+        }
+      }
+    },
+    [checkingAppUpdate]
+  );
+
+  const handleOpenReleaseUrl = useCallback(async (releaseUrl: string) => {
+    try {
+      await invoke("open_release_url", { url: releaseUrl });
+    } catch (err) {
+      setAppUpdateStatus({
+        kind: "error",
+        message: typeof err === "string" ? err : String(err),
+      });
+    }
+  }, []);
+
   useEffect(() => {
     let active = true;
     let unlistenEngine: (() => void) | undefined;
@@ -112,6 +182,24 @@ export default function App() {
       unlistenDownload?.();
     };
   }, []);
+
+  useEffect(() => {
+    let shouldAutoCheck = true;
+    try {
+      const raw = localStorage.getItem(UPDATE_CHECK_STORAGE_KEY);
+      if (raw) {
+        const last = Number(raw);
+        if (Number.isFinite(last) && Date.now() - last < UPDATE_CHECK_COOLDOWN_MS) {
+          shouldAutoCheck = false;
+        }
+      }
+    } catch {
+      shouldAutoCheck = true;
+    }
+    if (shouldAutoCheck) {
+      void handleCheckAppUpdate(true);
+    }
+  }, [handleCheckAppUpdate]);
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
@@ -267,6 +355,31 @@ export default function App() {
             </svg>
             <span>Gambar &amp; PDF</span>
           </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeTab === "document"}
+            className={`nav-item ${activeTab === "document" ? "active" : ""}`}
+            onClick={() => setActiveTab("document")}
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path
+                d="M7 3h7l5 5v11a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinejoin="round"
+              />
+              <path
+                d="M14 3v5h5M9 13h6M9 17h4"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
+            </svg>
+            <span>Gabung Dokumen</span>
+          </button>
         </nav>
 
         <div className="sidebar-footer">
@@ -289,6 +402,46 @@ export default function App() {
           >
             Tentang &amp; Lisensi
           </button>
+
+          <div className="sidebar-update-row">
+            <span className="muted-mono">
+              v{appUpdateInfo?.current_version ?? APP_VERSION_FALLBACK}
+            </span>
+            <button
+              type="button"
+              className="sidebar-update-btn"
+              onClick={() => void handleCheckAppUpdate(false)}
+              disabled={checkingAppUpdate}
+            >
+              {checkingAppUpdate ? "Mengecek..." : "Cek Update"}
+            </button>
+          </div>
+
+          {appUpdateInfo?.has_update && (
+            <div className="sidebar-update-banner" role="status">
+              <span className="sidebar-update-text">
+                Versi baru <strong>v{appUpdateInfo.latest_version}</strong> tersedia
+              </span>
+              <button
+                type="button"
+                className="btn-primary btn-sm"
+                onClick={() => void handleOpenReleaseUrl(appUpdateInfo.release_url)}
+              >
+                Unduh Versi Baru
+              </button>
+            </div>
+          )}
+
+          {!appUpdateInfo?.has_update && appUpdateStatus.kind !== "idle" && (
+            <p
+              className={`sidebar-update-status ${
+                appUpdateStatus.kind === "error" ? "sidebar-update-error" : ""
+              }`}
+              role="status"
+            >
+              {appUpdateStatus.message}
+            </p>
+          )}
 
           <p className="sidebar-legal">
             Gunakan unduhan hanya untuk konten milik sendiri, Creative Commons, domain publik, atau
@@ -486,6 +639,10 @@ export default function App() {
 
           <div hidden={activeTab !== "image"}>
             <ImageConvertTab formatBytes={formatSize} />
+          </div>
+
+          <div hidden={activeTab !== "document"}>
+            <DocumentToolsTab formatBytes={formatSize} />
           </div>
         </div>
       </main>

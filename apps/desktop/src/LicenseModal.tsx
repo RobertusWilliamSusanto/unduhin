@@ -48,6 +48,30 @@ const COMPONENTS = [
     note: "Renderer PDF lokal di WebView untuk mengekstrak halaman PDF menjadi gambar secara offline.",
     url: "https://github.com/mozilla/pdf.js",
   },
+  {
+    name: "lopdf",
+    license: "MIT License",
+    note: "Pustaka Rust murni untuk menggabungkan dan memotong halaman PDF tanpa rasterisasi.",
+    url: "https://crates.io/crates/lopdf",
+  },
+  {
+    name: "quick-xml",
+    license: "MIT License",
+    note: "Parser dan writer XML cepat untuk menggabungkan isi dokumen Word (.docx) secara offline.",
+    url: "https://crates.io/crates/quick-xml",
+  },
+  {
+    name: "calamine",
+    license: "MIT License",
+    note: "Pembaca workbook Excel (.xlsx) murni Rust untuk inspeksi dan penggabungan sheet offline.",
+    url: "https://crates.io/crates/calamine",
+  },
+  {
+    name: "rust_xlsxwriter",
+    license: "MIT / Apache-2.0",
+    note: "Penulis workbook Excel (.xlsx) murni Rust untuk menyimpan hasil gabungan sheet secara lokal.",
+    url: "https://crates.io/crates/rust_xlsxwriter",
+  },
 ];
 
 export function LicenseModal({ open, onClose }: LicenseModalProps) {

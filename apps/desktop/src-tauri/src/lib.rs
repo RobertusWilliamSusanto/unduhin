@@ -1,8 +1,21 @@
+mod app_updater;
+mod doc_converter;
+mod doc_tools;
 mod downloader;
 mod engine;
 mod image_converter;
 mod media_converter;
 mod validator;
+
+use app_updater::{run_check_app_update, run_open_release_url, AppUpdateInfo};
+use doc_converter::{
+    detect_doc_bridge_status, run_convert_document, DocBridgeStatus, DocConvertRequest,
+    DocConvertResult,
+};
+use doc_tools::{
+    run_inspect_document_files, run_merge_and_split_documents, DocumentInspectItem, DocumentMode,
+    MergeSplitRequest, MergeSplitResult,
+};
 
 use downloader::{cancel_active_download, run_download, DownloadFormat, DownloadState};
 use engine::{
@@ -112,6 +125,45 @@ async fn save_rendered_pdf_page(
     run_save_rendered_pdf_page(&app, export_dir, page_number, format, data).await
 }
 
+#[tauri::command]
+async fn inspect_document_files(
+    paths: Vec<String>,
+    expected_mode: Option<DocumentMode>,
+) -> Result<Vec<DocumentInspectItem>, String> {
+    run_inspect_document_files(paths, expected_mode).await
+}
+
+#[tauri::command]
+async fn merge_and_split_documents(
+    app: AppHandle,
+    request: MergeSplitRequest,
+) -> Result<MergeSplitResult, String> {
+    run_merge_and_split_documents(&app, request).await
+}
+
+#[tauri::command]
+async fn check_app_update() -> Result<AppUpdateInfo, String> {
+    run_check_app_update().await
+}
+
+#[tauri::command]
+fn open_release_url(url: String) -> Result<(), String> {
+    run_open_release_url(url)
+}
+
+#[tauri::command]
+fn check_doc_bridge_status() -> DocBridgeStatus {
+    detect_doc_bridge_status()
+}
+
+#[tauri::command]
+async fn convert_document(
+    app: AppHandle,
+    request: DocConvertRequest,
+) -> Result<DocConvertResult, String> {
+    run_convert_document(&app, request).await
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -132,7 +184,13 @@ pub fn run() {
             convert_images,
             read_pdf_bytes,
             prepare_pdf_export_dir,
-            save_rendered_pdf_page
+            save_rendered_pdf_page,
+            inspect_document_files,
+            merge_and_split_documents,
+            check_app_update,
+            open_release_url,
+            check_doc_bridge_status,
+            convert_document
         ])
         .run(tauri::generate_context!())
         .expect("Gagal menjalankan aplikasi unduhin");
