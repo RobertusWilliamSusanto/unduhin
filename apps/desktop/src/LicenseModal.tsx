@@ -99,7 +99,7 @@ export function LicenseModal({ open, onClose }: LicenseModalProps) {
           <div>
             <h2 id="license-modal-title">Tentang &amp; Lisensi Terbuka</h2>
             <p className="modal-subtitle">
-              unduhin v0.1.0 &middot; 100% gratis, lokal, tanpa telemetri
+              unduhin v1.1.0 &middot; 100% gratis, lokal, tanpa telemetri
             </p>
           </div>
           <button

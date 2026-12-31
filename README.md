@@ -8,14 +8,14 @@ Aplikasi desktop Windows (Tauri v2) dan edisi CLI/Web Python untuk mengunduh vid
 
 ## Unduh & Install untuk Windows (.exe)
 
-Unduh installer resmi Windows 64-bit (`unduhin_0.1.0_x64-setup.exe`) langsung dari GitHub Releases:
+Unduh installer resmi Windows 64-bit (`unduhin_1.1.0_x64-setup.exe`) langsung dari GitHub Releases:
 
-- **Unduh Langsung (Installer Terbaru):** [unduhin_0.1.0_x64-setup.exe](https://github.com/RobertusWilliamSusanto/unduhin/releases/latest/download/unduhin_0.1.0_x64-setup.exe)
+- **Unduh Langsung (Installer Terbaru):** [unduhin_1.1.0_x64-setup.exe](https://github.com/RobertusWilliamSusanto/unduhin/releases/latest/download/unduhin_1.1.0_x64-setup.exe)
 - **Halaman Rilis (Cadangan / Versi Lain):** [github.com/RobertusWilliamSusanto/unduhin/releases/latest](https://github.com/RobertusWilliamSusanto/unduhin/releases/latest)
 
 ### Langkah Instalasi (3 Langkah)
 
-1. Unduh file **`unduhin_0.1.0_x64-setup.exe`** dari tautan di atas dan buka file tersebut.
+1. Unduh file **`unduhin_1.1.0_x64-setup.exe`** dari tautan di atas dan buka file tersebut.
 2. Jika muncul peringatan **Windows SmartScreen** (*Windows protected your PC*), klik **More info** lalu klik **Run anyway**. Peringatan ini muncul karena proyek open-source Rp0 ini belum memakai sertifikat *code signing* berbayar.
 3. Ikuti wizard instalasi sampai selesai, lalu buka **unduhin** dari Start Menu.
 

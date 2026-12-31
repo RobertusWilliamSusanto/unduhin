@@ -22,7 +22,7 @@ interface AppUpdateInfo {
   release_url: string;
 }
 
-const APP_VERSION_FALLBACK = "0.1.0";
+const APP_VERSION_FALLBACK = "1.1.0";
 const UPDATE_CHECK_STORAGE_KEY = "unduhin_last_update_check_ms";
 const UPDATE_CHECK_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 

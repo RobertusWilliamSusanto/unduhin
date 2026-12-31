@@ -1,6 +1,6 @@
 [package]
 name = "unduhin_desktop"
-version = "0.1.0"
+version = "1.1.0"
 description = "Pengunduh & konverter media lokal (MP3/MP4, audio/video, gambar & PDF) tanpa iklan dan tanpa pelacakan"
 authors = ["RobertusWilliamSusanto"]
 edition = "2021"
